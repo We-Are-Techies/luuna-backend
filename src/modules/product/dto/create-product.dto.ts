@@ -1,5 +1,6 @@
 import {
   IsArray,
+  IsBoolean,
   IsInt,
   IsNumber,
   IsOptional,
@@ -143,6 +144,11 @@ export class CreateProductDto {
   @IsOptional()
   @IsString()
   productSize?: string;
+
+  @ApiPropertyOptional({ example: false, default: false })
+  @IsOptional()
+  @IsBoolean()
+  adultcontent?: boolean;
 
   @ApiPropertyOptional({ example: ['123e4567-e89b-12d3-a456-426614174001'] })
   @IsOptional()

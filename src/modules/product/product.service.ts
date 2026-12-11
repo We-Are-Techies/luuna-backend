@@ -135,6 +135,7 @@ export class ProductService {
         id: true,
         name: true,
         shortDescription: true,
+        adultcontent: true,
         basePrice: true,
         finalPrice: true,
         createdAt: true,
@@ -473,7 +474,7 @@ export class ProductService {
   async findIdBySlug(slug: string) {
     const product = await this.prisma.product.findUnique({
       where: { slug, deletedAt: null },
-      select: { id: true },
+      select: { id: true, adultcontent: true },
     });
 
     if (!product) {
@@ -1584,17 +1585,20 @@ export class ProductService {
 
     return {
       category: { ...category, image: this.resolveUrl(category.image) },
-      products: data.map(({ id, name, basePrice, finalPrice, images }) => ({
-        id,
-        name,
-        basePrice: basePrice.toString(),
-        finalPrice: finalPrice.toString(),
-        images: images.map(({ displayUrl, imageUrl, originalUrl }) => ({
-          displayUrl,
-          imageUrl,
-          originalUrl,
-        })),
-      })),
+      products: data.map(
+        ({ id, name, adultcontent, basePrice, finalPrice, images }) => ({
+          id,
+          name,
+          adultcontent,
+          basePrice: basePrice.toString(),
+          finalPrice: finalPrice.toString(),
+          images: images.map(({ displayUrl, imageUrl, originalUrl }) => ({
+            displayUrl,
+            imageUrl,
+            originalUrl,
+          })),
+        }),
+      ),
       meta,
     };
   }
@@ -1773,6 +1777,7 @@ export class ProductService {
         id: product.id,
         name: product.name,
         sku: product.sku,
+        adultcontent: product.adultcontent,
         barcode: product.barcode || 'N/A',
         initialStock,
         soldQuantity,
