@@ -1,4 +1,6 @@
 import {
+  BadGatewayException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
@@ -8,9 +10,11 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { StorageService } from '../../common/storage/storage.service';
 import { InvoicePdfService, InvoiceData } from './invoice-pdf.service';
 import { Prisma } from '@prisma/client';
+import { EmailService } from '../email/email.service';
 
 export interface CreateInvoiceDto {
   name?: string;
+  mobileNumber?: string;
   whatsappNumber?: string;
   address?: string;
   paymentMethodId?: string;
@@ -40,6 +44,7 @@ export class InvoiceService {
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
     private readonly pdfService: InvoicePdfService,
+    private readonly emailService: EmailService,
   ) {}
 
   /**
@@ -53,12 +58,13 @@ export class InvoiceService {
   async create(dto: CreateInvoiceDto) {
     const discount = dto.discount ?? 0;
     const tax = dto.tax ?? 0;
+    const mobileNumber = dto.mobileNumber ?? dto.whatsappNumber;
 
     // ── 1. Create DB record without path ──────────────────────────
     const invoice = await this.prisma.billingInvoice.create({
       data: {
         name: dto.name ?? null,
-        whatsappNumber: dto.whatsappNumber ?? null,
+        whatsappNumber: mobileNumber ?? null,
         address: dto.address ?? null,
         paymentMethodId: dto.paymentMethodId ?? null,
         discount: new Prisma.Decimal(discount),
@@ -77,6 +83,7 @@ export class InvoiceService {
       invoiceId: invoice.id,
       billNumber: dto.billNumber,
       name: dto.name,
+      mobileNumber: dto.mobileNumber,
       whatsappNumber: dto.whatsappNumber,
       address: dto.address,
       paymentMethod: dto.paymentMethodLabel ?? invoice.paymentMethod?.value,
@@ -146,6 +153,25 @@ export class InvoiceService {
       ? this.storage.generatePublicUrl(invoice.invoicePath)
       : null;
     return { ...invoice, invoiceUrl };
+  }
+
+  async sendEmail(id: string, email: string) {
+    const invoice = await this.findOne(id);
+    if (!invoice.invoiceUrl) {
+      throw new ConflictException('The invoice PDF is not available yet.');
+    }
+    try {
+      await this.emailService.sendBillingInvoiceEmail(email, {
+        reference: invoice.id.slice(0, 8).toUpperCase(),
+        name: invoice.name,
+        total: invoice.total.toFixed(2),
+        invoiceUrl: invoice.invoiceUrl,
+      });
+    } catch {
+      throw new BadGatewayException(
+        'The email service could not submit the invoice.',
+      );
+    }
   }
 
   async findAll(page = 1, limit = 20) {

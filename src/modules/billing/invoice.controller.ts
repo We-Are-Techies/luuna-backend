@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiCreatedResponse,
@@ -17,6 +18,7 @@ import {
 } from '@nestjs/swagger';
 import {
   IsArray,
+  IsEmail,
   IsNumber,
   IsOptional,
   IsString,
@@ -26,6 +28,9 @@ import {
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { InvoiceService } from './invoice.service';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../../common/guards/roles.guard';
+import { Roles } from '../../common/decorators/roles.decorator';
 
 // ── DTOs ────────────────────────────────────────────────────────
 
@@ -41,6 +46,7 @@ class InvoiceItemDto {
 
 class CreateInvoiceDto {
   @ApiPropertyOptional() @IsOptional() @IsString() name?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() mobileNumber?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() whatsappNumber?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() address?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() paymentMethodId?: string;
@@ -59,7 +65,11 @@ class CreateInvoiceDto {
   items: InvoiceItemDto[];
 }
 
-// ── Controller ──────────────────────────────────────────────────
+class SendInvoiceEmailDto {
+  @ApiProperty()
+  @IsEmail()
+  email: string;
+}
 
 @ApiTags('Billing Invoices')
 @Controller('billing/invoices')
@@ -89,6 +99,18 @@ export class InvoiceController {
   @ApiOkResponse({ description: 'Payment methods listed.' })
   listPaymentMethods() {
     return this.invoiceService.listPaymentMethods();
+  }
+
+  @Post(':id/send-email')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('Admin')
+  async sendEmail(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SendInvoiceEmailDto,
+  ) {
+    await this.invoiceService.sendEmail(id, dto.email);
+    return { submitted: true };
   }
 
   @Get(':id')

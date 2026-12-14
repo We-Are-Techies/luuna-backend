@@ -17,6 +17,7 @@ export interface InvoiceData {
   invoiceId: string;
   billNumber?: string;
   name?: string;
+  mobileNumber?: string;
   whatsappNumber?: string;
   address?: string;
   paymentMethod?: string;
@@ -108,11 +109,16 @@ export class InvoicePdfService {
         doc.font('Helvetica').fontSize(10).text(data.name, 50, yPos);
         yPos += 14;
       }
-      if (data.whatsappNumber) {
+      const contactNumber = data.mobileNumber ?? data.whatsappNumber;
+      if (contactNumber) {
         doc
           .fillColor('#555555')
           .fontSize(9)
-          .text(`WhatsApp: ${data.whatsappNumber}`, 50, yPos);
+          .text(
+            `${data.mobileNumber ? 'Mobile' : 'WhatsApp'}: ${contactNumber}`,
+            50,
+            yPos,
+          );
         yPos += 12;
       }
       if (data.address) {

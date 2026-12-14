@@ -11,6 +11,7 @@ import {
   type OrderConfirmationDetails,
   type PaymentEmailContent,
   type RefundEmailDetails,
+  renderBillingInvoice,
   renderOrderConfirmation,
   renderPaymentFailure,
   renderRefundUpdate,
@@ -97,6 +98,13 @@ export class EmailService {
     this.logger.log(
       `Transactional email sent, MessageId: ${response.MessageId}`,
     );
+  }
+
+  async sendBillingInvoiceEmail(
+    to: string,
+    details: Parameters<typeof renderBillingInvoice>[0],
+  ) {
+    await this.sendPaymentEmail(to, renderBillingInvoice(details));
   }
 
   private orderUrl(orderId: string) {

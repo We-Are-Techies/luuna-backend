@@ -163,6 +163,26 @@ function renderEmail(message: PaymentMessage): PaymentEmailContent {
   return { subject, html, text };
 }
 
+export function renderBillingInvoice(details: {
+  reference: string;
+  name: string | null;
+  total: string;
+  invoiceUrl: string;
+}) {
+  return renderEmail({
+    subject: `Your Luuna invoice · ${details.reference}`,
+    title: 'Your Luuna invoice',
+    status: 'Invoice ready',
+    tone: 'success',
+    intro: `Hi ${details.name?.trim() || 'there'}, thank you for shopping with Luuna!`,
+    details: [
+      ['Invoice reference', details.reference],
+      ['Total', amountLabel(details.total, 'INR')],
+    ],
+    actions: [{ label: 'Download invoice', url: details.invoiceUrl }],
+  });
+}
+
 export function renderOrderConfirmation(details: OrderConfirmationDetails) {
   const heading = details.cancelled
     ? {
