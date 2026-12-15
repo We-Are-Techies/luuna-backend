@@ -7,7 +7,6 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BarcodeService } from './barcode.service';
-import { NEW_ARRIVALS_LIMIT } from './product.constants';
 import {
   AssignBrandDto,
   AssignCategoriesDto,
@@ -104,7 +103,7 @@ export class ProductService {
   }
 
   findNewArrivals() {
-    return this.findLandingProducts('desc', undefined, NEW_ARRIVALS_LIMIT);
+    return this.findLandingProducts('desc');
   }
 
   findAccessories() {
@@ -124,71 +123,19 @@ export class ProductService {
     });
   }
 
-  async findRelatedProducts(id: string) {
-    const product = await this.prisma.product.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        productCategories: {
-          select: {
-            categoryId: true,
-          },
-        },
-      },
-    });
-
-    if (!product) {
-      throw new NotFoundException(`Product with ID "${id}" not found`);
-    }
-
-    const categoryIds = product.productCategories
-      .map((pc) => pc.categoryId)
-      .filter((catId): catId is string => Boolean(catId));
-
-    let related: Awaited<ReturnType<typeof this.findLandingProducts>> = [];
-
-    if (categoryIds.length > 0) {
-      related = await this.findLandingProducts('desc', {
-        id: { not: id },
-        productCategories: {
-          some: {
-            categoryId: { in: categoryIds },
-            category: {
-              status: true,
-              isDeleted: false,
-            },
-          },
-        },
-      });
-    }
-
-    // Backfill with other active products if fewer than 6
-    if (related.length < 6) {
-      const excludeIds = [id, ...related.map((p) => p.id)];
-      const backfill = await this.findLandingProducts(
-        'desc',
-        { id: { notIn: excludeIds } },
-        6 - related.length,
-      );
-      related = [...related, ...backfill];
-    }
-
-    return related;
-  }
-
   private async findLandingProducts(
     sortOrder: Prisma.SortOrder,
     filter?: Prisma.ProductWhereInput,
-    take = 6,
   ) {
     const products = await this.prisma.product.findMany({
       where: { ...filter, deletedAt: null, status: { slug: 'active' } },
       orderBy: [{ createdAt: sortOrder }, { id: sortOrder }],
-      take,
+      take: 6,
       select: {
         id: true,
         name: true,
         shortDescription: true,
+        adultcontent: true,
         basePrice: true,
         finalPrice: true,
         createdAt: true,
@@ -527,7 +474,7 @@ export class ProductService {
   async findIdBySlug(slug: string) {
     const product = await this.prisma.product.findUnique({
       where: { slug, deletedAt: null },
-      select: { id: true },
+      select: { id: true, adultcontent: true },
     });
 
     if (!product) {
@@ -1638,17 +1585,20 @@ export class ProductService {
 
     return {
       category: { ...category, image: this.resolveUrl(category.image) },
-      products: data.map(({ id, name, basePrice, finalPrice, images }) => ({
-        id,
-        name,
-        basePrice: basePrice.toString(),
-        finalPrice: finalPrice.toString(),
-        images: images.map(({ displayUrl, imageUrl, originalUrl }) => ({
-          displayUrl,
-          imageUrl,
-          originalUrl,
-        })),
-      })),
+      products: data.map(
+        ({ id, name, adultcontent, basePrice, finalPrice, images }) => ({
+          id,
+          name,
+          adultcontent,
+          basePrice: basePrice.toString(),
+          finalPrice: finalPrice.toString(),
+          images: images.map(({ displayUrl, imageUrl, originalUrl }) => ({
+            displayUrl,
+            imageUrl,
+            originalUrl,
+          })),
+        }),
+      ),
       meta,
     };
   }
@@ -1827,6 +1777,7 @@ export class ProductService {
         id: product.id,
         name: product.name,
         sku: product.sku,
+        adultcontent: product.adultcontent,
         barcode: product.barcode || 'N/A',
         initialStock,
         soldQuantity,
