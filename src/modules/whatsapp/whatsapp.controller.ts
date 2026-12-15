@@ -17,7 +17,7 @@ import {
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { JwtPayload } from '../auth/interfaces/jwt-payload.interface';
 import { WhatsAppService } from './whatsapp.service';
-import { SendInvoiceWhatsAppDto, SendWhatsAppDto } from './dto';
+import { SendWhatsAppDto } from './dto';
 
 @ApiTags('WhatsApp')
 @Controller('whatsapp')
@@ -35,6 +35,7 @@ export class WhatsAppController {
     return this.whatsAppService.send(dto, user?.sub);
   }
 
+  /* Legacy billing endpoint disabled while billing uses WhatsApp click-to-chat.
   @Post('send-invoice')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
@@ -48,6 +49,7 @@ export class WhatsAppController {
   ) {
     return this.whatsAppService.sendInvoice(dto, user?.sub);
   }
+  */
 
   /**
    * Retrieve WhatsApp message history with optional filters.
