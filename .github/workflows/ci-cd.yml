@@ -42,7 +42,7 @@ jobs:
           context: .
           file: infra/docker/Dockerfile
           push: true
-          tags: ghcr.io/${{ github.repository }}:latest
+          tags: ghcr.io/we-are-techies/luuna-backend:latest
 
   deploy:
     needs: build
