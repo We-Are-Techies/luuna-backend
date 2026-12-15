@@ -20,7 +20,7 @@ services:
       - luuna-network
 
   backend:
-    image: ghcr.io/developer-austin-r/luuna-backend:latest
+    image: ghcr.io/we-are-techies/luuna-backend:latest
     container_name: luuna-backend-app
     restart: unless-stopped
     ports:
