@@ -10,6 +10,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
+import { createHash, randomBytes } from 'node:crypto';
 import {
   ApiCookieAuth,
   ApiOkResponse,
@@ -29,8 +30,10 @@ import { JwtRefreshGuard } from './guards/jwt-refresh.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { JwtPayload } from './interfaces/jwt-payload.interface';
 import { ActivityLogService } from '../activity-log/activity-log.service';
-import { Auth0Guard } from './guards/auth0.guard';
 import { ConfigService } from '@nestjs/config';
+import { getGoogleProfile } from './google-oauth';
+
+const googleCookie = 'google_oauth_transaction';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -41,27 +44,95 @@ export class AuthController {
     private readonly configService: ConfigService,
   ) {}
 
-  @Get('oauth/login')
-  @UseGuards(Auth0Guard)
-  oauthLogin() {
-    // Initiates the Auth0 OAuth flow. The Auth0Guard handles the redirect.
+  @Get('google')
+  googleLogin(@Res() res: Response) {
+    const config = this.googleConfig();
+    if (!config.clientId || !config.clientSecret) {
+      return res.redirect(this.googleFailureUrl('unavailable'));
+    }
+
+    const state = randomBytes(32).toString('base64url');
+    const verifier = randomBytes(32).toString('base64url');
+    res.cookie(googleCookie, `${state}.${verifier}`, {
+      path: new URL(config.callbackUrl).pathname,
+      secure: config.callbackUrl.startsWith('https://'),
+      httpOnly: true,
+      sameSite: 'lax',
+      maxAge: 10 * 60 * 1000,
+    });
+    const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+    url.search = new URLSearchParams({
+      client_id: config.clientId,
+      redirect_uri: config.callbackUrl,
+      response_type: 'code',
+      scope: 'openid email profile',
+      state,
+      code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+      code_challenge_method: 'S256',
+    }).toString();
+    return res.redirect(url.href);
   }
 
-  @Get('oauth/callback')
-  @UseGuards(Auth0Guard)
-  async oauthCallback(@Req() req: Request, @Res() res: Response) {
-    const profile = req.user;
-    await this.authService.oauthLogin(
-      profile,
-      res,
-      req.ip,
-      req.headers['user-agent'],
-      req['sessionId'],
+  @Get('google/callback')
+  async googleCallback(@Req() req: Request, @Res() res: Response) {
+    const config = this.googleConfig();
+    const transaction: unknown = req.cookies?.[googleCookie];
+    res.clearCookie(googleCookie, {
+      path: new URL(config.callbackUrl).pathname,
+    });
+    const [state, verifier] =
+      typeof transaction === 'string' ? transaction.split('.') : [];
+    const { code } = req.query;
+    if (
+      !config.clientId ||
+      !config.clientSecret ||
+      !state ||
+      !verifier ||
+      req.query.state !== state ||
+      typeof code !== 'string' ||
+      !code
+    ) {
+      return res.redirect(this.googleFailureUrl('failed'));
+    }
+
+    try {
+      const profile = await getGoogleProfile(config, code, verifier);
+      await this.authService.googleLogin(
+        profile,
+        res,
+        req.ip,
+        req.headers['user-agent'],
+        req['sessionId'],
+      );
+    } catch {
+      return res.redirect(this.googleFailureUrl('failed'));
+    }
+    return res.redirect(this.frontendUrl());
+  }
+
+  private frontendUrl() {
+    return (
+      this.configService.get<string>('auth.frontendUrl') ||
+      'http://localhost:3000'
     );
-    const dashboardUrl =
-      this.configService.get<string>('auth.frontendDashboardUrl') ||
-      'http://localhost:3000/dashboard';
-    res.redirect(dashboardUrl);
+  }
+
+  private googleFailureUrl(error: string) {
+    const url = new URL('/login', this.frontendUrl());
+    url.searchParams.set('google', error);
+    return url.href;
+  }
+
+  private googleConfig() {
+    return {
+      clientId:
+        this.configService.get<string>('GOOGLE_CLIENT_ID')?.trim() ?? '',
+      clientSecret:
+        this.configService.get<string>('GOOGLE_CLIENT_SECRET')?.trim() ?? '',
+      callbackUrl:
+        this.configService.get<string>('GOOGLE_CALLBACK_URL')?.trim() ||
+        'http://localhost:3001/auth/google/callback',
+    };
   }
 
   @Post('signup')

@@ -105,15 +105,6 @@ export default () => ({
         return `${base.replace(/\/$/, '')}/reset-password`;
       })(),
     bcryptRounds: Number(process.env.BCRYPT_ROUNDS ?? 10),
-    auth0Domain:
-      process.env.AUTH0_DOMAIN || 'dev-j47epbqdg6jko7v1.us.auth0.com',
-    auth0ClientId: process.env.AUTH0_CLIENT_ID || 'dummy-client-id',
-    auth0ClientSecret: process.env.AUTH0_CLIENT_SECRET || 'dummy-client-secret',
-    auth0CallbackUrl:
-      process.env.AUTH0_CALLBACK_URL ||
-      'http://localhost:3001/auth/oauth/callback',
-    frontendDashboardUrl:
-      process.env.FRONTEND_DASHBOARD_URL || 'http://localhost:3000/dashboard',
   },
   rateLimit: {
     signupAttempts: Number(process.env.AUTH_MAX_SIGNUP_ATTEMPTS ?? 5),

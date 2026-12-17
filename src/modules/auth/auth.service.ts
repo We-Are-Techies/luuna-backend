@@ -308,28 +308,13 @@ export class AuthService {
     };
   }
 
-  /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
-  async oauthLogin(
-    profile: any,
+  async googleLogin(
+    { email, displayName }: { email: string; displayName?: string | undefined },
     res: Response,
     ipAddress?: string,
     userAgent?: string,
     sessionId?: string,
   ): Promise<void> {
-    let email =
-      profile.emails && profile.emails.length > 0
-        ? profile.emails[0].value
-        : null;
-    if (!email && profile._json && profile._json.email) {
-      email = profile._json.email;
-    }
-
-    if (!email) {
-      throw new UnauthorizedException(
-        'OAuth provider did not return an email address',
-      );
-    }
-
     let user = await this.authRepository.findUserByEmail(email);
 
     if (!user) {
@@ -341,12 +326,13 @@ export class AuthService {
       const passwordHash = await hash(randomPassword, bcryptRounds);
 
       await this.authRepository.createUser({
-        name:
-          profile.displayName || profile.name?.givenName || email.split('@')[0],
+        name: displayName || email.split('@')[0],
         email: email,
         password: passwordHash,
         isVerified: true,
-        role: { connect: { id: '00000000-0000-0000-0000-000000000002' } }, // User role (client)
+        role: {
+          connect: { id: '00000000-0000-0000-0000-000000000003' },
+        },
       });
       user = await this.authRepository.findUserByEmail(email);
 
@@ -359,13 +345,18 @@ export class AuthService {
           ipAddress,
           userAgent,
           description: `User signed up via OAuth`,
-          metadata: { email: user.email, provider: profile.provider },
+          metadata: { email: user.email, provider: 'google' },
         });
       }
     }
 
     if (!user) {
       throw new UnauthorizedException('Failed to create or find user');
+    }
+    if (!user.isVerified || user.role?.name !== 'User') {
+      throw new UnauthorizedException(
+        'Use the existing account sign-in method.',
+      );
     }
     if (user.lockedUntil && user.lockedUntil > new Date()) {
       throw new UnauthorizedException('Account is locked.');
@@ -399,10 +390,9 @@ export class AuthService {
       ipAddress,
       userAgent,
       description: `User logged in via OAuth`,
-      metadata: { email: user.email, provider: profile.provider },
+      metadata: { email: user.email, provider: 'google' },
     });
   }
-  /* eslint-enable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
 
   async forgotPassword(
     dto: ForgotPasswordDto,
