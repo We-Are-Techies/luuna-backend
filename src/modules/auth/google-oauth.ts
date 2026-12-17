@@ -28,11 +28,14 @@ export async function getGoogleProfile(
     throw new Error('Google did not return an access token');
   }
 
-  const response = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
-    headers: { Authorization: `Bearer ${token.access_token}` },
-    redirect: 'error',
-    signal: AbortSignal.timeout(10_000),
-  });
+  const response = await fetch(
+    'https://openidconnect.googleapis.com/v1/userinfo',
+    {
+      headers: { Authorization: `Bearer ${token.access_token}` },
+      redirect: 'error',
+      signal: AbortSignal.timeout(10_000),
+    },
+  );
   if (!response.ok) throw new Error('Google profile lookup failed');
   const info = (await response.json()) as {
     email?: unknown;
@@ -40,7 +43,8 @@ export async function getGoogleProfile(
     name?: unknown;
     hd?: unknown;
   };
-  const email = typeof info.email === 'string' ? info.email.trim().toLowerCase() : '';
+  const email =
+    typeof info.email === 'string' ? info.email.trim().toLowerCase() : '';
   // Email-based sign-in requires Google to be authoritative for the address.
   const domain = email.split('@')[1];
   if (

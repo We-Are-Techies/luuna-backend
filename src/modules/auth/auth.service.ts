@@ -354,7 +354,9 @@ export class AuthService {
       throw new UnauthorizedException('Failed to create or find user');
     }
     if (!user.isVerified || user.role?.name !== 'User') {
-      throw new UnauthorizedException('Use the existing account sign-in method.');
+      throw new UnauthorizedException(
+        'Use the existing account sign-in method.',
+      );
     }
     if (user.lockedUntil && user.lockedUntil > new Date()) {
       throw new UnauthorizedException('Account is locked.');

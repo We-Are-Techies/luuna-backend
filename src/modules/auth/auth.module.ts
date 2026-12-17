@@ -31,12 +31,7 @@ import { RbacModule } from '../rbac/rbac.module';
     }),
   ],
   controllers: [AuthController],
-  providers: [
-    AuthService,
-    AuthRepository,
-    JwtStrategy,
-    JwtRefreshStrategy,
-  ],
+  providers: [AuthService, AuthRepository, JwtStrategy, JwtRefreshStrategy],
   exports: [AuthService],
 })
 export class AuthModule {}

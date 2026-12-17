@@ -77,7 +77,9 @@ export class AuthController {
   async googleCallback(@Req() req: Request, @Res() res: Response) {
     const config = this.googleConfig();
     const transaction: unknown = req.cookies?.[googleCookie];
-    res.clearCookie(googleCookie, { path: new URL(config.callbackUrl).pathname });
+    res.clearCookie(googleCookie, {
+      path: new URL(config.callbackUrl).pathname,
+    });
     const [state, verifier] =
       typeof transaction === 'string' ? transaction.split('.') : [];
     const { code } = req.query;
@@ -110,7 +112,8 @@ export class AuthController {
 
   private frontendUrl() {
     return (
-      this.configService.get<string>('auth.frontendUrl') || 'http://localhost:3000'
+      this.configService.get<string>('auth.frontendUrl') ||
+      'http://localhost:3000'
     );
   }
 
@@ -122,7 +125,8 @@ export class AuthController {
 
   private googleConfig() {
     return {
-      clientId: this.configService.get<string>('GOOGLE_CLIENT_ID')?.trim() ?? '',
+      clientId:
+        this.configService.get<string>('GOOGLE_CLIENT_ID')?.trim() ?? '',
       clientSecret:
         this.configService.get<string>('GOOGLE_CLIENT_SECRET')?.trim() ?? '',
       callbackUrl:
