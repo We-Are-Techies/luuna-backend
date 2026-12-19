@@ -1,3 +1,4 @@
+import { balances } from '../stock';
 import {
   Injectable,
   NotFoundException,
@@ -23,6 +24,7 @@ const itemSelect = {
   createdAt: true,
   product: {
     include: {
+      inventories: true,
       images: { orderBy: { displayOrder: 'asc' } },
       brand: true,
       status: true,
@@ -117,7 +119,10 @@ export class WishlistService {
         const total = await tx.wishlist.count({ where: visible });
         const totalPages = Math.max(1, Math.ceil(total / limit));
         return {
-          data: items,
+          data: items.map((i) => ({
+            ...i,
+            product: { ...i.product, ...balances(i.product.inventories) },
+          })),
           authenticated: Boolean(userId),
           pagination: {
             page,
