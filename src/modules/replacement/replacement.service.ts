@@ -1,3 +1,4 @@
+import { balances } from '../stock';
 import {
   BadRequestException,
   ConflictException,
@@ -13,7 +14,7 @@ const summary = {
   item: {
     select: {
       quantity: true,
-      product: { select: { name: true, sku: true, availableStock: true } },
+      product: { select: { name: true, sku: true, inventories: true } },
       order: {
         select: {
           orderNumber: true,
@@ -46,12 +47,19 @@ const summary = {
 @Injectable()
 export class ReplacementService {
   constructor(private db: PrismaService) {}
-  list(userId?: string, orderId?: string) {
-    return this.db.replacementRequest.findMany({
+  async list(userId?: string, orderId?: string) {
+    const rows = await this.db.replacementRequest.findMany({
       where: { item: { order: { userId, id: orderId } } },
       include: summary,
       orderBy: { createdAt: 'desc' },
     });
+    return rows.map((r) => ({
+      ...r,
+      item: {
+        ...r.item,
+        product: { ...r.item.product, ...balances(r.item.product.inventories) },
+      },
+    }));
   }
   async submit(
     userId: string,
@@ -180,50 +188,14 @@ export class ReplacementService {
           if (!address || order.orderStatus !== 'DELIVERED')
             throw new ConflictException('Verify original delivery');
           const qty = r.quantity;
-          const decrement = { decrement: qty };
-          const allocated = await tx.product.updateMany({
-            where: {
-              id: productId,
-              availableStock: { gte: qty },
-              stock: { gte: qty },
-            },
-            data: { stock: decrement, availableStock: decrement },
-          });
-          if (!allocated.count) {
+          await tx.$queryRaw`SELECT id FROM inventories WHERE product_id=${productId} ORDER BY id FOR UPDATE`;
+          const rows = await tx.inventory.findMany({ where: { productId } });
+          if (balances(rows).availableStock < qty) {
             if (!open) throw new ConflictException('Still awaiting stock');
             status = 'AWAITING_STOCK';
             message =
               'Approved. We will send your replacement when stock is available.';
           } else {
-            const inventory = await tx.inventory.findMany({
-              where: { productId },
-              orderBy: { id: 'asc' },
-            });
-            let remaining = qty;
-            for (const row of inventory) {
-              const take = Math.min(
-                remaining,
-                row.availableStock,
-                row.totalStock,
-              );
-              if (take <= 0) continue;
-              const result = await tx.inventory.updateMany({
-                where: {
-                  id: row.id,
-                  availableStock: { gte: take },
-                  totalStock: { gte: take },
-                },
-                data: {
-                  availableStock: { decrement: take },
-                  totalStock: { decrement: take },
-                },
-              });
-              if (result.count) remaining -= take;
-            }
-            if (inventory.length && remaining)
-              throw new ConflictException(
-                'Reconcile warehouse stock before approval',
-              );
             const { shippingAddress, city, state, postalCode, country, phone } =
               address;
             const next = await tx.order.create({

@@ -125,9 +125,6 @@ model Product {
   discountPrice     Decimal?          @db.Decimal(10, 2) @map("discount_price")
   taxPercentage     Decimal           @default(0.00) @db.Decimal(5, 2) @map("tax_percentage")
   finalPrice        Decimal           @db.Decimal(10, 2) @map("final_price")
-  stock             Int               @default(0) @map("stock")
-  reservedStock     Int               @default(0) @map("reserved_stock")
-  availableStock    Int               @default(0) @map("available_stock")
   rating            Float             @default(0) @map("rating")
   statusId          String            @map("status_id")
   productSize       String?           @map("product_size")
@@ -140,6 +137,7 @@ model Product {
   productCategories ProductCategory[]
   images            ProductImage[]
   videos            ProductVideo[]
+  purchases PurchaseHistory[]
   inventories       Inventory[]
   keywords          ProductKeyword[]
   orderItems        OrderItem[]
@@ -223,9 +221,9 @@ model Inventory {
   productId      String   @map("product_id")
   totalStock     Int      @default(0) @map("total_stock")
   reservedStock  Int      @default(0) @map("reserved_stock")
-  availableStock Int      @default(0) @map("available_stock")
   warehouse      String   @default("Main Warehouse") @map("warehouse")
   updatedAt      DateTime @updatedAt @map("updated_at")
+  purchases PurchaseHistory[]
   product        Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@index([productId])
@@ -976,4 +974,26 @@ model ReplacementEvent {
   @@index([requestId, createdAt])
   @@index([sentAt, retryAt])
   @@map("replacement_events")
+}
+
+enum PurchaseType {
+  PURCHASE
+  PURCHASE_RETURN
+}
+
+model PurchaseHistory {
+  id            String       @id
+  productId     String
+  inventoryId   String
+  quantity      Int
+  type          PurchaseType
+  previousStock Int
+  newStock      Int
+  reason        String?
+  createdBy     String
+  createdAt     DateTime     @default(now())
+  product       Product      @relation(fields: [productId], references: [id])
+  inventory     Inventory    @relation(fields: [inventoryId], references: [id])
+
+  @@index([createdAt])
 }

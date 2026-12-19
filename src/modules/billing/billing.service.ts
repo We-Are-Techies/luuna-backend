@@ -1,6 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateBillDto, BillQueryDto } from './dto';
+import type { JwtPayload } from '../auth/interfaces/jwt-payload.interface';
 import { Prisma } from '@prisma/client';
 
 @Injectable()
@@ -90,12 +95,13 @@ export class BillingService {
     });
   }
 
-  async findAll(query: BillQueryDto) {
+  async findAll(query: BillQueryDto, user?: JwtPayload) {
     const { page = 1, limit = 20, search, status, dateFrom, dateTo } = query;
 
     const skip = (Number(page) - 1) * Number(limit);
 
     const where: Prisma.BillWhereInput = {
+      ...(user && user.role !== 'Admin' ? { billedBy: user.sub } : {}),
       ...(status ? { status } : {}),
       ...(dateFrom || dateTo
         ? {
@@ -147,7 +153,7 @@ export class BillingService {
     };
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, user?: JwtPayload) {
     const bill = await this.prisma.bill.findUnique({
       where: { id },
       include: {
@@ -160,13 +166,19 @@ export class BillingService {
     if (!bill) {
       throw new NotFoundException(`Bill with ID "${id}" not found`);
     }
+    if (user && user.role !== 'Admin' && bill.billedBy !== user.sub) {
+      throw new ForbiddenException('Access denied.');
+    }
     return bill;
   }
 
-  async cancel(id: string) {
+  async cancel(id: string, user?: JwtPayload) {
     const bill = await this.prisma.bill.findUnique({ where: { id } });
     if (!bill) {
       throw new NotFoundException(`Bill with ID "${id}" not found`);
+    }
+    if (user && user.role !== 'Admin' && bill.billedBy !== user.sub) {
+      throw new ForbiddenException('Access denied.');
     }
     return this.prisma.bill.update({
       where: { id },

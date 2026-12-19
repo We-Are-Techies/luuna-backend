@@ -94,6 +94,7 @@ export class InvoiceService {
       notes: dto.notes,
       items: dto.items,
       createdAt: invoice.createdAt,
+      logoUrl: this.storage.generatePublicUrl('assets/Luuna%20Logo-02.png'),
     };
 
     let pdfBuffer: Buffer;

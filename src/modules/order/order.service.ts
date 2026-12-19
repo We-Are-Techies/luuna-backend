@@ -1,3 +1,4 @@
+import { balances } from '../stock';
 import {
   BadRequestException,
   ConflictException,
@@ -177,6 +178,7 @@ export class OrderService {
 
     const productIds = [...new Set(items.map((item) => item.productId))];
     const products = await tx.product.findMany({
+      include: { inventories: true },
       where: {
         id: { in: productIds },
         deletedAt: null,
@@ -192,7 +194,7 @@ export class OrderService {
         throw new BadRequestException(
           `Product ${item.productId} is unavailable`,
         );
-      if (product.availableStock < item.quantity)
+      if (balances(product.inventories).availableStock < item.quantity)
         throw new BadRequestException(`Insufficient stock for ${product.name}`);
       const unitPrice = Number(product.basePrice);
       const discountedSubtotal = Number(product.finalPrice) * item.quantity;
@@ -574,8 +576,16 @@ export class OrderService {
       throw new NotFoundException(`Order with ID ${id} not found`);
     }
 
-    await this.prisma.order.delete({
-      where: { id },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.order.updateMany({
+        where: {
+          id,
+          orderType: 'REGULAR',
+          orderStatus: { in: ['PENDING', 'PROCESSING'] },
+        },
+        data: { orderStatus: 'CANCELLED' },
+      });
+      await tx.order.delete({ where: { id } });
     });
 
     return { success: true, message: 'Order deleted successfully' };

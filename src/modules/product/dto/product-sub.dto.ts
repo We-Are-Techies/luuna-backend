@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsArray,
+  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
@@ -51,22 +52,11 @@ export class CreateProductKeywordDto {
 }
 
 export class UpdateInventoryDto {
-  @ApiProperty({ example: 100 })
-  @IsInt()
-  @Min(0)
-  totalStock: number;
-
-  @ApiPropertyOptional({ example: 10, default: 0 })
-  @IsOptional()
-  @IsInt()
-  @Min(0)
-  reservedStock?: number;
-
-  @ApiPropertyOptional({ example: 90 })
-  @IsOptional()
-  @IsInt()
-  @Min(0)
-  availableStock?: number;
+  @IsUUID() requestId: string;
+  @IsIn(['PURCHASE', 'PURCHASE_RETURN']) type: 'PURCHASE' | 'PURCHASE_RETURN';
+  @IsInt() @Min(1) @Max(2147483647) quantity: number;
+  @IsOptional() @IsString() reason?: string;
+  @IsUUID() inventoryId: string;
 }
 
 export class AssignCategoriesDto {
