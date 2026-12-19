@@ -74,7 +74,7 @@ class SendInvoiceEmailDto {
 @ApiTags('Billing Invoices')
 @Controller('billing/invoices')
 export class InvoiceController {
-  constructor(private readonly invoiceService: InvoiceService) {}
+  constructor(private readonly invoiceService: InvoiceService) { }
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
