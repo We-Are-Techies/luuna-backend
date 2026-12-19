@@ -6,10 +6,7 @@ import { PaymentService } from './payment.service';
 import { PAYMENT_GATEWAY } from './payment-gateway.interface';
 import { RazorpayGatewayAdapter } from './razorpay-gateway.adapter';
 import { RazorpayWebhookController } from './razorpay-webhook.controller';
-import {
-  PaymentAdminController,
-  RefundController,
-} from './payment-admin.controller';
+import { PaymentAdminController } from './payment-admin.controller';
 import { EmailModule } from '../email/email.module';
 import { InvoicePdfService } from '../billing/invoice-pdf.service';
 import { HttpsOnlyGuard } from './https-only.guard';
@@ -20,7 +17,6 @@ import { HttpsOnlyGuard } from './https-only.guard';
     PaymentController,
     RazorpayWebhookController,
     PaymentAdminController,
-    RefundController,
   ],
   providers: [
     PaymentService,

@@ -612,140 +612,6 @@ export class PaymentService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  async createRefund(
-    paymentId: string,
-    amount: number,
-    actorId: string,
-    idempotencyKey: string | undefined,
-    reason?: string,
-  ) {
-    this.assertEnabled();
-    if (!idempotencyKey || idempotencyKey.length > 128)
-      throw new BadRequestException(
-        'A valid Idempotency-Key header is required',
-      );
-    const previous = await this.prisma.refund.findUnique({
-      where: { idempotencyKey },
-    });
-    if (previous) {
-      if (
-        previous.paymentId !== paymentId ||
-        Number(previous.amount) !== amount
-      )
-        throw new BadRequestException(
-          'Idempotency key is already associated with another refund',
-        );
-      return previous;
-    }
-    const refund = await this.prisma.$transaction(
-      async (tx) => {
-        await tx.$queryRaw(
-          Prisma.sql`SELECT id FROM payments WHERE id = ${paymentId} FOR UPDATE`,
-        );
-        const payment = await tx.payment.findUnique({
-          where: { id: paymentId },
-          include: {
-            transactions: {
-              where: {
-                transactionType: PaymentTransactionType.CAPTURE,
-                status: PaymentTransactionStatus.SUCCESS,
-              },
-            },
-          },
-        });
-        if (!payment) throw new NotFoundException('Payment not found');
-        if (
-          payment.status !== PaymentRecordStatus.CAPTURED &&
-          payment.status !== PaymentRecordStatus.PARTIALLY_REFUNDED
-        )
-          throw new BadRequestException(
-            'Only captured payments can be refunded',
-          );
-        const capture = payment.transactions.at(-1);
-        if (!capture?.gatewayPaymentId)
-          throw new BadRequestException(
-            'Captured gateway payment reference is unavailable',
-          );
-        const refunds = await tx.refund.findMany({
-          where: {
-            paymentId,
-            status: {
-              in: [PaymentRefundStatus.PENDING, PaymentRefundStatus.PROCESSED],
-            },
-          },
-        });
-        const reserved = refunds.reduce(
-          (total, current) => total + Number(current.amount),
-          0,
-        );
-        const normalizedAmount = Number(amount.toFixed(2));
-        if (
-          !Number.isFinite(normalizedAmount) ||
-          normalizedAmount <= 0 ||
-          normalizedAmount + reserved > Number(payment.amount) + 0.0001
-        ) {
-          throw new BadRequestException(
-            'Refund amount exceeds the captured refundable balance',
-          );
-        }
-        const created = await tx.refund.create({
-          data: {
-            paymentId,
-            amount: normalizedAmount,
-            reason,
-            initiatedBy: actorId,
-            idempotencyKey,
-          },
-        });
-        await tx.payment.update({
-          where: { id: paymentId },
-          data: { status: PaymentRecordStatus.REFUND_PENDING },
-        });
-        await tx.paymentAuditLog.create({
-          data: {
-            paymentId,
-            eventType: 'REFUND_INITIATED',
-            previousStatus: payment.status,
-            newStatus: PaymentRecordStatus.REFUND_PENDING,
-            actorId,
-            metadata: { refundId: created.id, amount: normalizedAmount },
-          },
-        });
-        return { refund: created, gatewayPaymentId: capture.gatewayPaymentId };
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-    );
-
-    // If the request times out after Razorpay accepted it, leave the refund pending for
-    // webhook/reconciliation rather than issuing a second financial request.
-    const gatewayRefund = await this.gateway.createRefund(
-      refund.gatewayPaymentId,
-      this.toMinorUnits(refund.refund.amount),
-      refund.refund.id,
-    );
-    if (gatewayRefund.amount !== this.toMinorUnits(refund.refund.amount))
-      throw new BadRequestException('Gateway refund amount mismatch');
-    const savedRefund = await this.prisma.$transaction(async (tx) => {
-      const updated = await tx.refund.update({
-        where: { id: refund.refund.id },
-        data: { gatewayRefundId: gatewayRefund.id },
-      });
-      await tx.paymentOutboxEvent.create({
-        data: {
-          aggregateType: 'refund',
-          aggregateId: updated.id,
-          eventType: 'REFUND_INITIATED',
-          payload: { refundId: updated.id },
-        },
-      });
-      return updated;
-    });
-    await this.syncRefundStatus(savedRefund.id, gatewayRefund.status);
-    return this.prisma.refund.findUniqueOrThrow({
-      where: { id: savedRefund.id },
-    });
-  }
-
   private async syncRefundStatus(refundId: string, gatewayStatus: string) {
     const status =
       gatewayStatus === 'processed'
@@ -839,7 +705,6 @@ export class PaymentService implements OnModuleInit, OnModuleDestroy {
       include: {
         order: true,
         transactions: { orderBy: { createdAt: 'desc' } },
-        refunds: true,
       },
     });
   }
@@ -850,27 +715,11 @@ export class PaymentService implements OnModuleInit, OnModuleDestroy {
       include: {
         order: { include: { orderItems: { include: { product: true } } } },
         transactions: { orderBy: { createdAt: 'desc' } },
-        refunds: true,
         auditLogs: { orderBy: { createdAt: 'desc' } },
       },
     });
     if (!payment) throw new NotFoundException('Payment not found');
     return payment;
-  }
-
-  adminRefunds() {
-    return this.prisma.refund.findMany({
-      orderBy: { createdAt: 'desc' },
-      take: 100,
-      include: { payment: true },
-    });
-  }
-
-  adminRefund(id: string) {
-    return this.prisma.refund.findUniqueOrThrow({
-      where: { id },
-      include: { payment: true },
-    });
   }
 
   failedWebhooks() {
@@ -1559,7 +1408,6 @@ export class PaymentService implements OnModuleInit, OnModuleDestroy {
       where: { id },
       include: {
         transactions: { orderBy: { createdAt: 'desc' } },
-        refunds: true,
       },
     });
     if (!payment) throw new NotFoundException('Payment not found');

@@ -68,6 +68,7 @@ export class ReportService {
     // Retrieve order data using relation select to avoid N+1 and load only necessary fields.
     const orders = await this.prisma.order.findMany({
       where: {
+        orderType: 'REGULAR',
         orderedAt: {
           gte: new Date(`${startDate}T00:00:00.000Z`),
           lte: new Date(`${endDate}T23:59:59.999Z`),
