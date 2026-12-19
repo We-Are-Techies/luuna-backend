@@ -319,6 +319,7 @@ enum OrderStatus {
 }
 
 enum PaymentStatus {
+  NOT_REQUIRED
   PENDING
   PAID
   FAILED
@@ -326,6 +327,7 @@ enum PaymentStatus {
 }
 
 enum PaymentMethod {
+  NOT_REQUIRED
   CREDIT_CARD
   PAYPAL
   STRIPE
@@ -342,6 +344,8 @@ enum ShipmentStatus {
 }
 
 model Order {
+  orderType      OrderType           @default(REGULAR) @map("order_type")
+  replacementFor ReplacementRequest?
   id             String        @id @default(uuid()) @map("id")
   orderNumber    String        @unique @map("order_number")
   userId         String        @map("user_id")
@@ -605,6 +609,7 @@ model Menu {
 }
 
 model OrderItem {
+  replacements ReplacementRequest[]
   id        String  @id @default(uuid()) @map("id")
   orderId   String  @map("order_id")
   productId String  @map("product_id")
@@ -895,3 +900,80 @@ model Wishlist {
   @@map("wishlists")
 }
 
+
+enum OrderType {
+  REGULAR
+  REPLACEMENT
+}
+
+enum ReplacementStatus {
+  SHIPPED
+  PENDING
+  UNDER_REVIEW
+  MORE_INFO_REQUIRED
+  AWAITING_STOCK
+  APPROVED
+  REJECTED
+  CANCELLED
+  COMPLETED
+}
+
+enum ReplacementReason {
+  DAMAGED_PRODUCT
+  BROKEN_PRODUCT
+  DEFECTIVE_PRODUCT
+  WRONG_PRODUCT
+  MISSING_PARTS
+  NOT_AS_DESCRIBED
+  MANUFACTURING_DEFECT
+  OTHER
+}
+
+model ReplacementRequest {
+  id            String             @id @default(uuid())
+  number        String             @unique
+  itemId        String
+  item          OrderItem          @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  quantity      Int
+  reason        ReplacementReason
+  description   String
+  status        ReplacementStatus  @default(PENDING)
+  replacementId String?            @unique
+  replacement   Order?             @relation(fields: [replacementId], references: [id], onDelete: Restrict)
+  media         ReplacementMedia[]
+  history       ReplacementEvent[]
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  @@index([itemId, status])
+  @@index([status, createdAt])
+  @@map("replacement_requests")
+}
+
+model ReplacementMedia {
+  id        String             @id @default(uuid())
+  requestId String
+  request   ReplacementRequest @relation(fields: [requestId], references: [id])
+  mime      String
+  content   Bytes
+
+  @@index([requestId])
+  @@map("replacement_media")
+}
+
+model ReplacementEvent {
+  id        String             @id @default(uuid())
+  requestId String
+  request   ReplacementRequest @relation(fields: [requestId], references: [id])
+  actorId   String
+  status    ReplacementStatus
+  message   String
+  createdAt DateTime           @default(now())
+  sentAt    DateTime?
+  attempts  Int                @default(0)
+  retryAt   DateTime           @default(now())
+
+  @@index([requestId, createdAt])
+  @@index([sentAt, retryAt])
+  @@map("replacement_events")
+}
