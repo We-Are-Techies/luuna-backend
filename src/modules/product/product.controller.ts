@@ -322,7 +322,7 @@ export class ProductController {
   @Get('monthly-stock')
   @ApiOperation({
     summary:
-      'Get monthly stock report (sales in last 30 days and current stock)',
+      'Get monthly stock report (recorded purchases and returns in last 30 days and current stock)',
   })
   @ApiResponse({
     status: HttpStatus.OK,
@@ -595,7 +595,7 @@ export class ProductController {
 
   @Put(':id/inventory')
   @ApiOperation({
-    summary: 'Update product inventory stock and sync overall totals',
+    summary: 'Record purchase or purchase return',
   })
   @ApiParam({ name: 'id', description: 'Product UUID' })
   @ApiResponse({
@@ -604,9 +604,10 @@ export class ProductController {
   })
   async updateInventory(
     @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: Request,
     @Body() dto: UpdateInventoryDto,
   ) {
-    return this.productService.updateInventory(id, dto);
+    return this.productService.updateInventory(id, dto, req.user?.sub);
   }
 
   // ==========================================

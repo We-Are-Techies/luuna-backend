@@ -117,18 +117,6 @@ export class CreateProductDto {
   @Min(0)
   stock?: number;
 
-  @ApiPropertyOptional({ example: 0, default: 0 })
-  @IsOptional()
-  @IsInt()
-  @Min(0)
-  reservedStock?: number;
-
-  @ApiPropertyOptional({ example: 100, default: 0 })
-  @IsOptional()
-  @IsInt()
-  @Min(0)
-  availableStock?: number;
-
   @ApiPropertyOptional({ example: 4.5, default: 0 })
   @IsOptional()
   @IsNumber()

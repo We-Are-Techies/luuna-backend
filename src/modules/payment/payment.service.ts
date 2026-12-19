@@ -948,11 +948,6 @@ export class PaymentService implements OnModuleInit, OnModuleDestroy {
           'Order pricing changed; create a new order before paying',
         );
       }
-      if (item.product.availableStock < item.quantity) {
-        throw new BadRequestException(
-          `Insufficient stock for ${item.product.name}`,
-        );
-      }
     }
     const calculatedTotal = money(
       order.orderItems.reduce((total, item) => total + Number(item.total), 0) +
@@ -1216,6 +1211,22 @@ export class PaymentService implements OnModuleInit, OnModuleDestroy {
         },
       });
       if (changed.count !== 1) return;
+      const failed = await tx.payment.findUniqueOrThrow({
+        where: { id: payment.id },
+      });
+      await tx.order.updateMany({
+        where: {
+          id: failed.orderId,
+          orderStatus: 'PENDING',
+          paymentStatus: 'PENDING',
+          payments: {
+            none: {
+              status: { in: ['CREATED', 'PENDING', 'AUTHORIZED', 'CAPTURED'] },
+            },
+          },
+        },
+        data: { orderStatus: 'CANCELLED', paymentStatus: 'FAILED' },
+      });
       await tx.paymentTransaction.create({
         data: {
           paymentId: payment.id,

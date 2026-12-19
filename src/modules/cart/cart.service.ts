@@ -1,3 +1,4 @@
+import { balances } from '../stock';
 import {
   ConflictException,
   Injectable,
@@ -21,7 +22,7 @@ const productSelect = {
   name: true,
   finalPrice: true,
   taxPercentage: true,
-  availableStock: true,
+  inventories: true,
   deletedAt: true,
   status: { select: { slug: true } },
   images: {
@@ -40,7 +41,7 @@ type CartProduct = Prisma.ProductGetPayload<{ select: typeof productSelect }>;
 
 function stockFor(product: CartProduct) {
   return product.deletedAt === null && product.status.slug === 'active'
-    ? Math.max(0, product.availableStock)
+    ? Math.max(0, balances(product.inventories).availableStock)
     : 0;
 }
 
