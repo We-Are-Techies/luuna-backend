@@ -2,8 +2,8 @@ import { Transform } from 'class-transformer';
 import { IsIn, IsInt, IsUUID, Length, Matches, Min } from 'class-validator';
 
 export const checkoutShipping = {
-  standard: { courierName: 'Standard Courier', price: 50 },
-  fast: { courierName: 'Fast Courier', price: 100 },
+  standard: { courierName: 'Standard Courier', price: 0 },
+  fast: { courierName: 'Fast Courier', price: 150 },
 } as const;
 
 const trim = Transform(({ value }: { value: unknown }) =>
