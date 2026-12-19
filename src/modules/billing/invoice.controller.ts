@@ -74,7 +74,7 @@ class SendInvoiceEmailDto {
 @ApiTags('Billing Invoices')
 @Controller('billing/invoices')
 export class InvoiceController {
-  constructor(private readonly invoiceService: InvoiceService) {}
+  constructor(private readonly invoiceService: InvoiceService) { }
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
@@ -104,7 +104,7 @@ export class InvoiceController {
   @Post(':id/send-email')
   @HttpCode(HttpStatus.OK)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('Admin')
+  @Roles('Admin', 'Billing User')
   async sendEmail(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: SendInvoiceEmailDto,
