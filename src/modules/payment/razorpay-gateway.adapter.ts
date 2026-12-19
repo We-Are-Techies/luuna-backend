@@ -69,18 +69,6 @@ export class RazorpayGatewayAdapter implements PaymentGateway {
     }));
   }
 
-  async createRefund(paymentId: string, amount: number, receipt: string) {
-    const refund = await this.requireClient().payments.refund(paymentId, {
-      amount,
-      receipt,
-    });
-    return {
-      id: refund.id,
-      status: refund.status,
-      amount: Number(refund.amount),
-    };
-  }
-
   async fetchRefund(paymentId: string, refundId: string) {
     const refund = await this.requireClient().payments.fetchRefund(
       paymentId,
