@@ -32,7 +32,15 @@ services:
     volumes:
       - typesense_data:/data
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:8108/health || exit 1"]
+      test:
+        - CMD
+        - bash
+        - -c
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/8108 || exit 1
+          printf 'GET /health HTTP/1.0\r\n\r\n' >&3
+          IFS= read -r -d '' response <&3 || true
+          [[ "$$response" == HTTP/1.*" 200 "* && "$$response" == *'"ok":true'* ]]
       interval: 10s
       timeout: 5s
       retries: 5
