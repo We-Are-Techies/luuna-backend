@@ -120,4 +120,17 @@ export default () => ({
     loginAttempts: Number(process.env.AUTH_MAX_LOGIN_ATTEMPTS ?? 5),
     loginWindowMinutes: Number(process.env.AUTH_LOGIN_LOCK_MINUTES ?? 15),
   },
+  typesense: {
+    enabled: process.env.TYPESENSE_ENABLED !== 'false',
+    host: process.env.TYPESENSE_HOST || 'localhost',
+    port: Number(process.env.TYPESENSE_PORT || 8108),
+    protocol: (process.env.TYPESENSE_PROTOCOL || 'http') as 'http' | 'https',
+    apiKey: process.env.TYPESENSE_API_KEY || '',
+    collectionName: process.env.TYPESENSE_COLLECTION || 'products',
+    timeoutMs: Number(process.env.TYPESENSE_TIMEOUT_MS || 2000),
+    fallbackEnabled:
+      process.env.TYPESENSE_FALLBACK_ENABLED !== undefined
+        ? process.env.TYPESENSE_FALLBACK_ENABLED !== 'false'
+        : process.env.NODE_ENV !== 'production',
+  },
 });

@@ -37,7 +37,7 @@ export class PaymentService implements OnModuleInit, OnModuleDestroy {
     private readonly invoicePdf: InvoicePdfService,
     private readonly storage: StorageService,
     @Inject(PAYMENT_GATEWAY) private readonly gateway: PaymentGateway,
-  ) { }
+  ) {}
 
   onModuleInit() {
     this.worker = setInterval(() => {
@@ -184,7 +184,7 @@ export class PaymentService implements OnModuleInit, OnModuleDestroy {
                 'Webhook processing failed; inspect server logs using event ID',
               nextAttemptAt: new Date(
                 Date.now() +
-                Math.min(300_000, 1_000 * 2 ** event.processingAttempts),
+                  Math.min(300_000, 1_000 * 2 ** event.processingAttempts),
               ),
             },
           });
@@ -254,9 +254,9 @@ export class PaymentService implements OnModuleInit, OnModuleDestroy {
                 retryCount >= 8
                   ? null
                   : new Date(
-                    Date.now() +
-                    Math.min(300_000, 1_000 * 2 ** event.retryCount),
-                  ),
+                      Date.now() +
+                        Math.min(300_000, 1_000 * 2 ** event.retryCount),
+                    ),
             },
           });
         }
@@ -810,15 +810,15 @@ export class PaymentService implements OnModuleInit, OnModuleDestroy {
           capturedIds.length > 1
             ? 'MULTIPLE_CAPTURED_GATEWAY_PAYMENTS'
             : actual.amount !== this.toMinorUnits(payment.amount) ||
-              actual.currency !== payment.currency
+                actual.currency !== payment.currency
               ? 'AMOUNT_OR_CURRENCY_MISMATCH'
               : actual.status === 'captured' &&
-                payment.status !== PaymentRecordStatus.CAPTURED &&
-                payment.status !== PaymentRecordStatus.PARTIALLY_REFUNDED &&
-                payment.status !== PaymentRecordStatus.REFUNDED
+                  payment.status !== PaymentRecordStatus.CAPTURED &&
+                  payment.status !== PaymentRecordStatus.PARTIALLY_REFUNDED &&
+                  payment.status !== PaymentRecordStatus.REFUNDED
                 ? 'CAPTURED_GATEWAY_PAYMENT_NOT_CAPTURED_INTERNALLY'
                 : actual.status === 'failed' &&
-                  payment.status !== PaymentRecordStatus.FAILED
+                    payment.status !== PaymentRecordStatus.FAILED
                   ? 'FAILED_STATUS_MISMATCH'
                   : null;
         if (issue) {
@@ -951,7 +951,7 @@ export class PaymentService implements OnModuleInit, OnModuleDestroy {
     }
     const calculatedTotal = money(
       order.orderItems.reduce((total, item) => total + Number(item.total), 0) +
-      Number(order.shippingCharge),
+        Number(order.shippingCharge),
     );
     if (Math.abs(calculatedTotal - Number(order.totalAmount)) > 0.01) {
       throw new BadRequestException(
@@ -974,8 +974,8 @@ export class PaymentService implements OnModuleInit, OnModuleDestroy {
           status: PaymentRecordStatus.CREATED,
           expiresAt: new Date(
             Date.now() +
-            (this.config.get<number>('payments.expirationMinutes') ?? 30) *
-            60_000,
+              (this.config.get<number>('payments.expirationMinutes') ?? 30) *
+                60_000,
           ),
           idempotencyKey,
           transactions: {
