@@ -18,6 +18,38 @@ export class UserReviewService {
     private readonly images: ReviewImagesService,
   ) {}
 
+  async testimonials() {
+    const rows = await this.prisma.userReview.findMany({
+      where: {
+        status: 'APPROVED',
+        deletedAt: null,
+        product: { deletedAt: null, status: { slug: 'active' } },
+        review: { not: null },
+        starRate: { gte: 1, lte: 5 },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 30,
+      select: {
+        starRate: true,
+        review: true,
+        user: { select: { name: true } },
+      },
+    });
+    const cards: { name: string; rating: number; review: string }[] = [];
+    const seen = new Set<string>();
+    for (const row of rows) {
+      const name = row.user.name?.trim().split(/\s+/)[0];
+      const review = row.review?.trim();
+      if (!name || name.includes('@') || !review) continue;
+      const key = review.replace(/\s+/g, ' ').toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      cards.push({ name, rating: row.starRate, review });
+      if (cards.length === 3) break;
+    }
+    return cards;
+  }
+
   async findAll() {
     const reviews = await this.prisma.userReview.findMany({
       where: { deletedAt: null },
