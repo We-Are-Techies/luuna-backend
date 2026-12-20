@@ -6,9 +6,11 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BarcodeService } from './barcode.service';
+import { SearchService } from '../search/search.service';
 import {
   AssignBrandDto,
   AssignCategoriesDto,
@@ -42,6 +44,7 @@ export class ProductService {
     private readonly prisma: PrismaService,
     private readonly storageService: StorageService,
     private readonly barcodeService: BarcodeService,
+    @Optional() private readonly searchService?: SearchService,
   ) {}
 
   async uploadImage(
@@ -771,7 +774,9 @@ export class ProductService {
         },
       });
 
-      return this.serializeBigInt(this.resolveProductMedia(product));
+      const created = this.serializeBigInt(this.resolveProductMedia(product));
+      this.searchService?.scheduleProductSync(product.id);
+      return created;
     });
   }
 
@@ -1093,7 +1098,9 @@ export class ProductService {
         },
       });
 
-      return this.serializeBigInt(this.resolveProductMedia(updated));
+      const result = this.serializeBigInt(this.resolveProductMedia(updated));
+      this.searchService?.scheduleProductSync(id);
+      return result;
     });
   }
   async remove(id: string, permanent = false) {
@@ -1139,6 +1146,7 @@ export class ProductService {
           });
       }
 
+      this.searchService?.scheduleProductRemoval(id);
       return deleted;
     }
 
@@ -1146,13 +1154,15 @@ export class ProductService {
       where: { slug: 'inactive' },
     });
 
-    return this.prisma.product.update({
+    const softDeleted = await this.prisma.product.update({
       where: { id },
       data: {
         deletedAt: new Date(),
         statusId: inactiveStatus ? inactiveStatus.id : undefined,
       },
     });
+    this.searchService?.scheduleProductRemoval(id);
+    return softDeleted;
   }
 
   /**
@@ -1166,10 +1176,12 @@ export class ProductService {
     if (!archiveStatus) {
       throw new NotFoundException('Archive status not found in database');
     }
-    return this.prisma.product.update({
+    const archived = await this.prisma.product.update({
       where: { id },
       data: { statusId: archiveStatus.id },
     });
+    this.searchService?.scheduleProductRemoval(id);
+    return archived;
   }
 
   /**
@@ -1188,13 +1200,15 @@ export class ProductService {
       throw new NotFoundException('Active status not found in database');
     }
 
-    return this.prisma.product.update({
+    const restored = await this.prisma.product.update({
       where: { id },
       data: {
         statusId: activeStatus.id,
         deletedAt: null,
       },
     });
+    this.searchService?.scheduleProductSync(id);
+    return restored;
   }
 
   // ==========================================
@@ -1226,6 +1240,7 @@ export class ProductService {
       },
     });
 
+    this.searchService?.scheduleProductSync(productId);
     return {
       ...image,
       originalUrl: this.resolveUrl(image.originalUrl) ?? image.originalUrl,
@@ -1283,6 +1298,7 @@ export class ProductService {
       });
     }
 
+    this.searchService?.scheduleProductSync(productId);
     return {
       ...deleted,
       originalUrl: this.resolveUrl(deleted.originalUrl) ?? deleted.originalUrl,
@@ -1379,12 +1395,14 @@ export class ProductService {
 
   async addKeyword(productId: string, dto: CreateProductKeywordDto) {
     await this.findOne(productId);
-    return this.prisma.productKeyword.create({
+    const created = await this.prisma.productKeyword.create({
       data: {
         productId,
         keyword: dto.keyword,
       },
     });
+    this.searchService?.scheduleProductSync(productId);
+    return created;
   }
 
   async getKeywords(productId: string) {
@@ -1406,9 +1424,11 @@ export class ProductService {
       );
     }
 
-    return this.prisma.productKeyword.delete({
+    const deleted = await this.prisma.productKeyword.delete({
       where: { id: keywordId },
     });
+    this.searchService?.scheduleProductSync(productId);
+    return deleted;
   }
 
   // ==========================================
@@ -1489,10 +1509,12 @@ export class ProductService {
         });
       }
 
-      return tx.productCategory.findMany({
+      const assigned = await tx.productCategory.findMany({
         where: { productId },
         include: { category: true },
       });
+      this.searchService?.scheduleProductSync(productId);
+      return assigned;
     });
   }
 
@@ -1524,6 +1546,7 @@ export class ProductService {
         brand: true,
       },
     });
+    this.searchService?.scheduleProductSync(productId);
     return this.resolveProductMedia(updated);
   }
 
@@ -1699,6 +1722,7 @@ export class ProductService {
       },
     });
 
+    this.searchService?.scheduleCategorySync(id);
     return {
       ...updated,
       image: this.resolveUrl(updated.image) ?? updated.image,
@@ -1713,10 +1737,12 @@ export class ProductService {
       throw new NotFoundException(`Category with ID "${id}" not found`);
     }
 
-    return this.prisma.category.update({
+    const deleted = await this.prisma.category.update({
       where: { id },
       data: { isDeleted: true },
     });
+    this.searchService?.scheduleCategorySync(id);
+    return deleted;
   }
 
   async getStatuses() {
