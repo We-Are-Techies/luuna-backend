@@ -45,7 +45,6 @@ export class UserReviewService {
       if (seen.has(key)) continue;
       seen.add(key);
       cards.push({ name, rating: row.starRate, review });
-      if (cards.length === 3) break;
     }
     return cards;
   }
