@@ -27,7 +27,9 @@
     "create:admin": "npx ts-node scripts/create-admin.ts",
     "create:admin:prod": "node dist/scripts/create-admin.js",
     "backfill:barcodes": "npx ts-node scripts/backfill-barcodes.ts",
-    "backfill:barcodes:prod": "node dist/scripts/backfill-barcodes.js"
+    "backfill:barcodes:prod": "node dist/scripts/backfill-barcodes.js",
+    "search:reindex": "npx ts-node scripts/reindex-search.ts",
+    "search:reindex:prod": "node dist/scripts/reindex-search.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1101.0",

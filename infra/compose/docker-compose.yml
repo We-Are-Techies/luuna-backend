@@ -19,6 +19,26 @@ services:
     networks:
       - luuna-network
 
+  typesense:
+    image: typesense/typesense:27.1
+    container_name: luuna-backend-typesense
+    restart: unless-stopped
+    ports:
+      - "${TYPESENSE_PORT:-8108}:8108"
+    environment:
+      TYPESENSE_DATA_DIR: /data
+      TYPESENSE_API_KEY: ${TYPESENSE_API_KEY:-luuna-typesense-dev-key}
+      TYPESENSE_ENABLE_CORS: "false"
+    volumes:
+      - typesense_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8108/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - luuna-network
+
   backend:
     image: ghcr.io/we-are-techies/luuna-backend:latest
     container_name: luuna-backend-app
@@ -29,8 +49,11 @@ services:
       - .env
     environment:
       NODE_ENV: ${NODE_ENV:-production}
+      TYPESENSE_HOST: ${TYPESENSE_HOST:-typesense}
     depends_on:
       db:
+        condition: service_healthy
+      typesense:
         condition: service_healthy
     networks:
       - luuna-network
@@ -38,6 +61,9 @@ services:
 volumes:
   postgres_data:
     name: luuna-backend_postgres_data
+    driver: local
+  typesense_data:
+    name: luuna-backend_typesense_data
     driver: local
 
 networks:

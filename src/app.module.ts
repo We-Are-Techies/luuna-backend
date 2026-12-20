@@ -5,6 +5,7 @@ import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { HealthModule } from './health/health.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { UserModule } from './modules/user/user.module';
+import { SearchModule } from './modules/search/search.module';
 import { ProductModule } from './modules/product/product.module';
 import { CouponModule } from './modules/coupon/coupon.module';
 import { AuthModule } from './modules/auth/auth.module';
@@ -48,6 +49,7 @@ import { validationSchema } from './common/constants';
     PrismaModule,
     AuthModule,
     UserModule,
+    SearchModule,
     ProductModule,
     CouponModule,
     OrderModule,

@@ -72,4 +72,16 @@ export const validationSchema = Joi.object({
   COOKIE_DOMAIN: Joi.string().allow('').optional(),
   COOKIE_SECURE: Joi.string().valid('true', 'false').default('false'),
   COOKIE_SAME_SITE: Joi.string().valid('Lax', 'Strict', 'None').default('Lax'),
+  // Typesense search engine configuration
+  TYPESENSE_ENABLED: Joi.string().valid('true', 'false').default('true'),
+  TYPESENSE_HOST: Joi.string().default('localhost'),
+  TYPESENSE_PORT: Joi.number().integer().min(1).max(65535).default(8108),
+  TYPESENSE_PROTOCOL: Joi.string().valid('http', 'https').default('http'),
+  TYPESENSE_API_KEY: Joi.string().allow('').optional(),
+  TYPESENSE_COLLECTION: Joi.string().default('products'),
+  TYPESENSE_TIMEOUT_MS: Joi.number()
+    .integer()
+    .min(100)
+    .max(30000)
+    .default(2000),
 });
