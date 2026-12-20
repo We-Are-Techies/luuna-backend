@@ -21,11 +21,6 @@ export interface PaymentGateway {
   }): Promise<GatewayOrder>;
   fetchPayment(paymentId: string): Promise<GatewayPayment>;
   fetchPaymentsForOrder(orderId: string): Promise<GatewayPayment[]>;
-  createRefund(
-    paymentId: string,
-    amount: number,
-    receipt: string,
-  ): Promise<{ id: string; status: string; amount: number }>;
   fetchRefund(
     paymentId: string,
     refundId: string,

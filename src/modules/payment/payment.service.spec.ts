@@ -42,6 +42,7 @@ describe('PaymentService', () => {
     } as unknown as Record<string, jest.Mock>;
     gateway = {
       createOrder: jest.fn(),
+      fetchRefund: jest.fn(),
       fetchPayment: jest.fn(),
       fetchPaymentsForOrder: jest.fn(),
       verifyPaymentSignature: jest.fn().mockReturnValue(true),

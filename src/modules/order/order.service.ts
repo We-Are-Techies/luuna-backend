@@ -1,3 +1,4 @@
+import { balances } from '../stock';
 import {
   BadRequestException,
   ConflictException,
@@ -177,6 +178,7 @@ export class OrderService {
 
     const productIds = [...new Set(items.map((item) => item.productId))];
     const products = await tx.product.findMany({
+      include: { inventories: true },
       where: {
         id: { in: productIds },
         deletedAt: null,
@@ -192,7 +194,7 @@ export class OrderService {
         throw new BadRequestException(
           `Product ${item.productId} is unavailable`,
         );
-      if (product.availableStock < item.quantity)
+      if (balances(product.inventories).availableStock < item.quantity)
         throw new BadRequestException(`Insufficient stock for ${product.name}`);
       const unitPrice = Number(product.basePrice);
       const discountedSubtotal = Number(product.finalPrice) * item.quantity;
@@ -418,6 +420,8 @@ export class OrderService {
       );
     }
 
+    if (order.orderType === 'REPLACEMENT')
+      throw new ConflictException('Contact support for replacement orders');
     if (order.orderStatus === 'CANCELLED') {
       throw new BadRequestException('Order is already cancelled');
     }
@@ -445,8 +449,8 @@ export class OrderService {
   }
 
   async update(id: string, updateOrderDto: UpdateOrderDto) {
-    const { orderStatus, trackingNumber, courierName, shipmentStatus } =
-      updateOrderDto;
+    const { trackingNumber, courierName } = updateOrderDto;
+    let { orderStatus, shipmentStatus } = updateOrderDto;
 
     const orderExists = await this.prisma.order.findUnique({
       where: { id },
@@ -458,7 +462,59 @@ export class OrderService {
     }
 
     return this.prisma.$transaction(async (tx) => {
-      // Update order status if provided
+      await tx.$queryRaw`SELECT id FROM orders WHERE id=${id} FOR UPDATE`;
+      const current = await tx.order.findUniqueOrThrow({
+        where: { id },
+        include: { shipment: true, replacementFor: true },
+      });
+      if (
+        orderStatus === 'REFUNDED' ||
+        (current.orderType === 'REPLACEMENT' && orderStatus === 'CANCELLED')
+      )
+        throw new ConflictException('Unavailable status');
+      if (
+        current.replacementFor?.status === 'APPROVED' &&
+        (orderStatus === 'SHIPPED' ||
+          shipmentStatus === 'SHIPPED' ||
+          shipmentStatus === 'IN_TRANSIT') &&
+        shipmentStatus !== 'DELIVERED' &&
+        orderStatus !== 'DELIVERED'
+      ) {
+        orderStatus = 'SHIPPED';
+        shipmentStatus ??= ShipmentStatus.SHIPPED;
+        if (current.orderStatus !== 'SHIPPED') {
+          await tx.replacementEvent.create({
+            data: {
+              requestId: current.replacementFor.id,
+              actorId: 'system',
+              status: 'SHIPPED',
+              message:
+                'Your replacement is on its way. Check My Orders for tracking details.',
+            },
+          });
+        }
+      }
+      if (orderStatus === 'DELIVERED')
+        shipmentStatus = ShipmentStatus.DELIVERED;
+      if (shipmentStatus === ShipmentStatus.DELIVERED) {
+        orderStatus = 'DELIVERED';
+        if (current.replacementFor?.status === 'APPROVED') {
+          await tx.replacementRequest.update({
+            where: { id: current.replacementFor.id },
+            data: {
+              status: 'COMPLETED',
+              history: {
+                create: {
+                  status: 'COMPLETED',
+                  actorId: 'system',
+                  message: 'Your replacement has been delivered.',
+                },
+              },
+            },
+          });
+        }
+      }
+
       await tx.order.update({
         where: { id },
         data: {
@@ -473,7 +529,7 @@ export class OrderService {
         let shippedDate: Date | null = null;
 
         if (shipmentStatus === ShipmentStatus.DELIVERED) {
-          deliveredDate = new Date();
+          deliveredDate = current.shipment[0]?.deliveredDate ?? new Date();
         }
         if (
           shipmentStatus === ShipmentStatus.SHIPPED ||
@@ -520,8 +576,16 @@ export class OrderService {
       throw new NotFoundException(`Order with ID ${id} not found`);
     }
 
-    await this.prisma.order.delete({
-      where: { id },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.order.updateMany({
+        where: {
+          id,
+          orderType: 'REGULAR',
+          orderStatus: { in: ['PENDING', 'PROCESSING'] },
+        },
+        data: { orderStatus: 'CANCELLED' },
+      });
+      await tx.order.delete({ where: { id } });
     });
 
     return { success: true, message: 'Order deleted successfully' };
