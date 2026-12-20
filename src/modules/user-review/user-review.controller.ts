@@ -37,6 +37,12 @@ import { UserReviewService } from './user-review.service';
 export class UserReviewController {
   constructor(private readonly reviews: UserReviewService) {}
 
+  @Get('testimonials')
+  @Header('Cache-Control', 'no-store')
+  testimonials() {
+    return this.reviews.testimonials();
+  }
+
   @Get('product/:productId')
   @Header('Cache-Control', 'no-store')
   findApproved(
