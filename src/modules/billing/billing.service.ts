@@ -112,9 +112,7 @@ export class BillingService {
 
           const sortedInventories = [...product.inventories].sort(
             (a, b) =>
-              b.totalStock -
-              b.reservedStock -
-              (a.totalStock - a.reservedStock),
+              b.totalStock - b.reservedStock - (a.totalStock - a.reservedStock),
           );
 
           let remainingToDeduct = requestedQty;
