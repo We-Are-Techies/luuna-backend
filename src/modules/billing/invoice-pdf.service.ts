@@ -61,7 +61,9 @@ export class InvoicePdfService {
 
   private loadLogoBuffer(): Buffer | null {
     const candidates = [
+      path.resolve(__dirname, '..', '..', '..', 'assets', 'luuna-logo.png'),
       path.resolve(__dirname, '..', '..', 'assets', 'luuna-logo.png'),
+      path.resolve(process.cwd(), 'dist', 'assets', 'luuna-logo.png'),
       path.resolve(process.cwd(), 'dist', 'src', 'assets', 'luuna-logo.png'),
       path.resolve(process.cwd(), 'src', 'assets', 'luuna-logo.png'),
     ];
