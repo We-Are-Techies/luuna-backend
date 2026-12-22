@@ -1,4 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 // pdfkit is a CommonJS module; use require() to avoid ESM/CJS interop issues
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const PDFDocument = require('pdfkit') as typeof import('pdfkit');
@@ -28,76 +30,51 @@ export interface InvoiceData {
   notes?: string;
   items: InvoiceLineItem[];
   createdAt: Date;
-  logoUrl?: string;
+}
+
+function cleanText(value?: string | null): string {
+  if (!value) return '';
+  const trimmed = String(value).trim();
+  if (!trimmed || trimmed.toLowerCase() === 'null' || trimmed.toLowerCase() === 'undefined') {
+    return '';
+  }
+  return trimmed;
+}
+
+function formatAmount(value: number): string {
+  return `Rs. ${Number(value || 0).toFixed(2)}`;
 }
 
 @Injectable()
 export class InvoicePdfService {
   private readonly logger = new Logger(InvoicePdfService.name);
-  private cachedLogo: { url: string; buffer: Buffer } | null = null;
+  private readonly logoBuffer: Buffer | null;
 
-  private formatMoney(value: number): string {
-    return `Rs. ${Number(value).toFixed(2)}`;
+  constructor() {
+    this.logoBuffer = this.loadLogoBuffer();
   }
 
-  private async loadLogoBuffer(url?: string): Promise<Buffer | null> {
-    if (!url) return null;
-    if (this.cachedLogo?.url === url) {
-      return this.cachedLogo.buffer;
-    }
-    try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 3000);
-      const response = await fetch(url, { signal: controller.signal });
-      clearTimeout(timeout);
-      if (!response.ok) return null;
-      const arrayBuffer = await response.arrayBuffer();
-      const buffer = Buffer.from(arrayBuffer);
-      this.cachedLogo = { url, buffer };
-      return buffer;
-    } catch (err) {
-      this.logger.warn(
-        `Could not load invoice logo from ${url}: ${err instanceof Error ? err.message : String(err)}`,
-      );
-      return null;
-    }
-  }
-
-  private drawLogo(doc: PDFKit.PDFDocument, logoBuffer: Buffer | null) {
-    if (logoBuffer && logoBuffer.length > 24) {
-      const isPng =
-        logoBuffer.subarray(0, 8).toString('hex') === '89504e470d0a1a0a';
-      if (isPng) {
-        const width = logoBuffer.readUInt32BE(16);
-        const height = logoBuffer.readUInt32BE(20);
-        // Luuna Logo-02.png is square with transparent top/bottom padding; crop vertically to match the receipt header.
-        if (width > 0 && width === height) {
-          const boxWidth = 110;
-          const boxHeight = 42;
-          doc.save();
-          doc.rect(50, 38, boxWidth, boxHeight).clip();
-          doc.image(logoBuffer, 50, 38 - (boxWidth - boxHeight) / 2, {
-            width: boxWidth,
-          });
-          doc.restore();
-          return;
+  private loadLogoBuffer(): Buffer | null {
+    const candidates = [
+      path.resolve(__dirname, '..', '..', 'assets', 'luuna-logo.png'),
+      path.resolve(process.cwd(), 'dist', 'src', 'assets', 'luuna-logo.png'),
+      path.resolve(process.cwd(), 'src', 'assets', 'luuna-logo.png'),
+    ];
+    for (const candidate of candidates) {
+      try {
+        if (fs.existsSync(candidate)) {
+          return fs.readFileSync(candidate);
         }
+      } catch {
+        // Ignore read failure and try next candidate
       }
-      doc.image(logoBuffer, 50, 38, { fit: [120, 42] });
-      return;
     }
-
-    doc
-      .fillColor('#111827')
-      .fontSize(22)
-      .font('Helvetica-Bold')
-      .text('LUUNA', 50, 44);
+    return null;
   }
 
   /** Generate a PDF invoice and return the raw Buffer. */
   async generatePdf(data: InvoiceData): Promise<Buffer> {
     this.logger.log(`Generating PDF for invoice ${data.invoiceId}`);
-    const logoBuffer = await this.loadLogoBuffer(data.logoUrl);
 
     return new Promise((resolve, reject) => {
       const doc = new PDFDocument({ size: 'A4', margin: 50 });
@@ -108,289 +85,285 @@ export class InvoicePdfService {
       doc.on('error', reject);
 
       // ── Header ──────────────────────────────────────────────────
-      this.drawLogo(doc, logoBuffer);
-      doc
-        .fontSize(10)
-        .font('Helvetica')
-        .fillColor('#6b7280')
-        .text('Tax Invoice', 50, 84);
+      if (this.logoBuffer) {
+        doc.image(this.logoBuffer, 50, 46, { fit: [120, 34] });
+        doc
+          .fontSize(10)
+          .font('Helvetica')
+          .fillColor('#666666')
+          .text('Tax Invoice', 50, 86);
+      } else {
+        doc
+          .fontSize(22)
+          .font('Helvetica-Bold')
+          .fillColor('#140824')
+          .text('LUUNA', 50, 50)
+          .fontSize(10)
+          .font('Helvetica')
+          .fillColor('#666666')
+          .text('Tax Invoice', 50, 78);
+      }
 
       // Invoice details (top right)
-      const metaLabelX = 350;
-      const metaValueX = 415;
-      const metaValueWidth = 130;
+      const labelRightX = 365;
+      const valueRightX = 435;
+      const valueRightWidth = 110;
 
       doc
-        .fillColor('#374151')
+        .fillColor('#000000')
         .font('Helvetica-Bold')
-        .fontSize(9.5)
-        .text('Invoice ID:', metaLabelX, 46)
+        .fontSize(9)
+        .text('Invoice ID:', labelRightX, 50, { width: 65 })
         .font('Helvetica')
-        .fillColor('#111827')
-        .text(data.invoiceId.slice(0, 8).toUpperCase(), metaValueX, 46, {
-          width: metaValueWidth,
-          align: 'right',
-        });
+        .text(
+          data.invoiceId.slice(0, 8).toUpperCase(),
+          valueRightX,
+          50,
+          { width: valueRightWidth, align: 'right' },
+        );
 
-      if (data.billNumber) {
+      const billNo = cleanText(data.billNumber);
+      if (billNo) {
         doc
-          .fillColor('#374151')
           .font('Helvetica-Bold')
-          .text('Bill No:', metaLabelX, 62)
+          .text('Bill No:', labelRightX, 65, { width: 65 })
           .font('Helvetica')
-          .fillColor('#111827')
-          .text(data.billNumber, metaValueX, 62, {
-            width: metaValueWidth,
+          .text(billNo, valueRightX, 65, {
+            width: valueRightWidth,
             align: 'right',
           });
       }
 
       doc
-        .fillColor('#374151')
         .font('Helvetica-Bold')
-        .text('Date:', metaLabelX, 78)
+        .text('Date:', labelRightX, 80, { width: 65 })
         .font('Helvetica')
-        .fillColor('#111827')
         .text(
           data.createdAt.toLocaleDateString('en-IN', {
             day: '2-digit',
             month: 'short',
             year: 'numeric',
           }),
-          metaValueX,
-          78,
-          { width: metaValueWidth, align: 'right' },
+          valueRightX,
+          80,
+          { width: valueRightWidth, align: 'right' },
         );
 
       // ── Divider ─────────────────────────────────────────────────
       doc
         .moveTo(50, 108)
         .lineTo(545, 108)
-        .strokeColor('#e5e7eb')
+        .strokeColor('#dddddd')
         .lineWidth(1)
         .stroke();
 
       // ── Customer Details ─────────────────────────────────────────
       let yPos = 122;
       doc
-        .fillColor('#6b7280')
+        .fillColor('#000000')
         .font('Helvetica-Bold')
-        .fontSize(8.5)
+        .fontSize(9)
         .text('BILL TO', 50, yPos);
       yPos += 14;
 
-      if (data.name) {
-        doc
-          .fillColor('#111827')
-          .font('Helvetica-Bold')
-          .fontSize(10.5)
-          .text(data.name, 50, yPos);
-        yPos += 15;
+      const customerName = cleanText(data.name);
+      if (customerName) {
+        doc.font('Helvetica').fontSize(10).text(customerName, 50, yPos);
+        yPos += 14;
       }
-      const contactNumber = data.mobileNumber ?? data.whatsappNumber;
+      const mobile = cleanText(data.mobileNumber);
+      const whatsapp = cleanText(data.whatsappNumber);
+      const contactNumber = mobile || whatsapp;
       if (contactNumber) {
         doc
-          .fillColor('#4b5563')
-          .font('Helvetica')
+          .fillColor('#555555')
           .fontSize(9)
-          .text(`Mobile: ${contactNumber}`, 50, yPos);
+          .text(`${mobile ? 'Mobile' : 'WhatsApp'}: ${contactNumber}`, 50, yPos);
         yPos += 13;
       }
-      if (data.address) {
+      const address = cleanText(data.address);
+      if (address) {
         doc
-          .fillColor('#4b5563')
-          .font('Helvetica')
+          .fillColor('#555555')
           .fontSize(9)
-          .text(data.address, 50, yPos, { width: 260 });
-        yPos += doc.heightOfString(data.address, { width: 260 }) + 4;
+          .text(address, 50, yPos, { width: 240 });
+        yPos += doc.heightOfString(address, { width: 240 }) + 4;
       }
-      if (data.paymentMethod) {
+      const paymentMethod = cleanText(data.paymentMethod);
+      if (paymentMethod) {
         doc
-          .fillColor('#4b5563')
-          .font('Helvetica')
+          .fillColor('#555555')
           .fontSize(9)
-          .text(`Payment: ${data.paymentMethod}`, 50, yPos);
+          .text(`Payment: ${paymentMethod}`, 50, yPos);
         yPos += 14;
       }
 
       // ── Items Table ──────────────────────────────────────────────
-      const tableTop = Math.max(yPos + 12, 195);
-      const cols = {
-        item: { x: 56, width: 222 },
-        qty: { x: 282, width: 42 },
-        price: { x: 328, width: 72 },
-        disc: { x: 404, width: 64 },
-        total: { x: 472, width: 68 },
+      const tableTop = Math.max(yPos + 12, 192);
+      const col = {
+        item: { x: 56, width: 214 },
+        qty: { x: 275, width: 40 },
+        price: { x: 320, width: 72 },
+        disc: { x: 397, width: 65 },
+        total: { x: 467, width: 72 },
       };
 
-      const drawTableHeader = (headerY: number) => {
-        doc.rect(50, headerY, 495, 22).fillColor('#f3f4f6').fill();
+      // Table header background
+      doc.rect(50, tableTop, 495, 20).fillColor('#f0f0f0').fill();
 
-        doc
-          .fillColor('#374151')
-          .font('Helvetica-Bold')
-          .fontSize(8)
-          .text('ITEM', cols.item.x, headerY + 7, { width: cols.item.width })
-          .text('QTY', cols.qty.x, headerY + 7, {
-            width: cols.qty.width,
-            align: 'center',
-          })
-          .text('UNIT PRICE', cols.price.x, headerY + 7, {
-            width: cols.price.width,
-            align: 'right',
-          })
-          .text('DISCOUNT', cols.disc.x, headerY + 7, {
-            width: cols.disc.width,
-            align: 'right',
-          })
-          .text('TOTAL', cols.total.x, headerY + 7, {
-            width: cols.total.width,
-            align: 'right',
-          });
-      };
+      doc
+        .fillColor('#333333')
+        .font('Helvetica-Bold')
+        .fontSize(8)
+        .text('ITEM', col.item.x, tableTop + 6, {
+          width: col.item.width,
+          align: 'left',
+        })
+        .text('QTY', col.qty.x, tableTop + 6, {
+          width: col.qty.width,
+          align: 'center',
+        })
+        .text('UNIT PRICE', col.price.x, tableTop + 6, {
+          width: col.price.width,
+          align: 'right',
+        })
+        .text('DISCOUNT', col.disc.x, tableTop + 6, {
+          width: col.disc.width,
+          align: 'right',
+        })
+        .text('TOTAL', col.total.x, tableTop + 6, {
+          width: col.total.width,
+          align: 'right',
+        });
 
-      drawTableHeader(tableTop);
-
-      let rowY = tableTop + 24;
+      let rowY = tableTop + 26;
       doc.font('Helvetica').fontSize(9);
 
-      for (const [index, item] of data.items.entries()) {
-        const itemLabel = item.sku
-          ? `${item.productName}\nSKU: ${item.sku}`
-          : item.productName;
-        const textHeight = doc.heightOfString(itemLabel, {
-          width: cols.item.width,
+      data.items.forEach((item, index) => {
+        const nameHeight = doc.heightOfString(item.productName, {
+          width: col.item.width,
         });
-        const rowHeight = Math.max(24, textHeight + 10);
+        const rowHeight = Math.max(20, nameHeight + 8);
 
-        if (rowY + rowHeight > 740) {
-          doc.addPage();
-          drawTableHeader(50);
-          rowY = 74;
-        }
-
-        // Alternate row shading
         if (index % 2 === 1) {
-          doc.rect(50, rowY, 495, rowHeight).fillColor('#f9fafb').fill();
+          doc
+            .rect(50, rowY - 4, 495, rowHeight)
+            .fillColor('#fafafa')
+            .fill();
         }
 
-        const textY = rowY + 5;
         doc
-          .fillColor('#111827')
-          .font('Helvetica')
-          .fontSize(9)
-          .text(itemLabel, cols.item.x, textY, { width: cols.item.width })
-          .text(String(item.quantity), cols.qty.x, textY, {
-            width: cols.qty.width,
+          .fillColor('#000000')
+          .text(item.productName, col.item.x, rowY, {
+            width: col.item.width,
+            align: 'left',
+          })
+          .text(String(item.quantity), col.qty.x, rowY, {
+            width: col.qty.width,
             align: 'center',
           })
-          .text(this.formatMoney(item.unitPrice), cols.price.x, textY, {
-            width: cols.price.width,
+          .text(formatAmount(item.unitPrice), col.price.x, rowY, {
+            width: col.price.width,
             align: 'right',
           })
           .text(
-            item.discount ? this.formatMoney(item.discount) : '-',
-            cols.disc.x,
-            textY,
-            { width: cols.disc.width, align: 'right' },
+            item.discount && item.discount > 0
+              ? formatAmount(item.discount)
+              : '-',
+            col.disc.x,
+            rowY,
+            { width: col.disc.width, align: 'right' },
           )
-          .font('Helvetica-Bold')
-          .text(this.formatMoney(item.total), cols.total.x, textY, {
-            width: cols.total.width,
+          .text(formatAmount(item.total), col.total.x, rowY, {
+            width: col.total.width,
             align: 'right',
           });
 
-        doc
-          .moveTo(50, rowY + rowHeight)
-          .lineTo(545, rowY + rowHeight)
-          .strokeColor('#f3f4f6')
-          .lineWidth(0.5)
-          .stroke();
-
         rowY += rowHeight;
-      }
+      });
 
       // Table bottom line
       doc
-        .moveTo(50, rowY)
-        .lineTo(545, rowY)
-        .strokeColor('#d1d5db')
-        .lineWidth(0.75)
+        .moveTo(50, rowY + 2)
+        .lineTo(545, rowY + 2)
+        .strokeColor('#dddddd')
+        .lineWidth(0.5)
         .stroke();
 
       // ── Totals ───────────────────────────────────────────────────
-      let totalY = rowY + 16;
-      if (totalY > 700) {
-        doc.addPage();
-        totalY = 50;
-      }
-      const labelX = 365;
-      const labelWidth = 90;
-      const valueX = 460;
-      const valueWidth = 80;
+      let totalY = rowY + 14;
+      const totalLabelX = 365;
+      const totalLabelW = 95;
+      const totalValX = col.total.x;
+      const totalValW = col.total.width;
 
-      const addTotalRow = (label: string, value: string, color = '#374151') => {
+      const addTotalRow = (label: string, value: string, bold = false) => {
         doc
-          .font('Helvetica')
-          .fontSize(9.5)
-          .fillColor(color)
-          .text(label, labelX, totalY, { width: labelWidth })
-          .text(value, valueX, totalY, { width: valueWidth, align: 'right' });
-        totalY += 16;
+          .font(bold ? 'Helvetica-Bold' : 'Helvetica')
+          .fontSize(9)
+          .fillColor('#333333')
+          .text(label, totalLabelX, totalY, {
+            width: totalLabelW,
+            align: 'right',
+          })
+          .text(value, totalValX, totalY, {
+            width: totalValW,
+            align: 'right',
+          });
+        totalY += 15;
       };
 
-      addTotalRow('Subtotal:', this.formatMoney(data.subtotal));
+      addTotalRow('Subtotal:', formatAmount(data.subtotal));
       if (data.discount > 0) {
-        addTotalRow(
-          'Discount:',
-          `-${this.formatMoney(data.discount)}`,
-          '#059669',
-        );
+        addTotalRow('Discount:', `-${formatAmount(data.discount)}`);
       }
       if (data.tax > 0) {
-        addTotalRow('Tax:', this.formatMoney(data.tax));
+        addTotalRow('Tax:', formatAmount(data.tax));
       }
 
       // Bold total divider
       doc
-        .moveTo(labelX, totalY + 2)
-        .lineTo(545, totalY + 2)
-        .strokeColor('#9ca3af')
-        .lineWidth(0.75)
+        .moveTo(totalLabelX, totalY)
+        .lineTo(545, totalY)
+        .strokeColor('#aaaaaa')
+        .lineWidth(0.5)
         .stroke();
-      totalY += 8;
+      totalY += 6;
 
       doc
         .font('Helvetica-Bold')
-        .fontSize(11)
-        .fillColor('#111827')
-        .text('TOTAL:', labelX, totalY, { width: labelWidth })
-        .text(this.formatMoney(data.total), valueX, totalY, {
-          width: valueWidth,
+        .fontSize(10.5)
+        .fillColor('#000000')
+        .text('TOTAL:', totalLabelX, totalY, {
+          width: totalLabelW,
+          align: 'right',
+        })
+        .text(formatAmount(data.total), totalValX, totalY, {
+          width: totalValW,
           align: 'right',
         });
 
       // ── Notes ────────────────────────────────────────────────────
-      if (data.notes) {
-        totalY += 32;
+      const notes = cleanText(data.notes);
+      if (notes) {
+        totalY += 30;
         doc
           .font('Helvetica-Bold')
           .fontSize(9)
-          .fillColor('#374151')
+          .fillColor('#333333')
           .text('Notes:', 50, totalY);
         doc
           .font('Helvetica')
           .fontSize(9)
-          .fillColor('#4b5563')
-          .text(data.notes, 50, totalY + 13, { width: 420 });
+          .fillColor('#555555')
+          .text(notes, 50, totalY + 12, { width: 400 });
       }
 
       // ── Footer ───────────────────────────────────────────────────
       doc
-        .font('Helvetica')
-        .fontSize(8.5)
-        .fillColor('#9ca3af')
-        .text('Thank you for shopping with Luuna!', 50, 765, {
+        .fontSize(8)
+        .fillColor('#999999')
+        .text('Thank you for shopping with Luuna!', 50, 770, {
           align: 'center',
           width: 495,
         });

@@ -100,11 +100,31 @@ export class EmailService {
     );
   }
 
+  private brandLogoUrl(): string | undefined {
+    const frontendUrl = this.configService.get<string>('auth.frontendUrl');
+    if (frontendUrl && !frontendUrl.includes('localhost')) {
+      return `${frontendUrl.replace(/\/+$/, '')}/images/luuna-billing-logo.png`;
+    }
+    const s3Base = this.configService.get<string>('aws.s3BaseUrl');
+    if (s3Base) {
+      return `${s3Base.replace(/\/+$/, '')}/assets/Luuna%20Logo-02.png`;
+    }
+    return frontendUrl
+      ? `${frontendUrl.replace(/\/+$/, '')}/images/luuna-billing-logo.png`
+      : undefined;
+  }
+
   async sendBillingInvoiceEmail(
     to: string,
     details: Parameters<typeof renderBillingInvoice>[0],
   ) {
-    await this.sendPaymentEmail(to, renderBillingInvoice(details));
+    await this.sendPaymentEmail(
+      to,
+      renderBillingInvoice({
+        ...details,
+        logoUrl: details.logoUrl ?? this.brandLogoUrl(),
+      }),
+    );
   }
 
   private orderUrl(orderId: string) {
