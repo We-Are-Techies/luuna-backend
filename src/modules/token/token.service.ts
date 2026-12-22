@@ -27,8 +27,9 @@ export class TokenService {
     const rawToken = crypto.randomBytes(32).toString('hex');
     const tokenHash = this.hashToken(rawToken);
 
-    const expiresAt = new Date();
-    expiresAt.setMinutes(expiresAt.getMinutes() + expiresInMinutes);
+    const expiresAt = new Date(
+      Date.now() + Math.round(expiresInMinutes * 60_000),
+    );
 
     await this.prisma.token.create({
       data: {

@@ -78,7 +78,7 @@ export class EmailService {
     }
   }
 
-  private async sendPaymentEmail(
+  async sendPaymentEmail(
     to: string,
     { subject, html, text }: PaymentEmailContent,
   ) {

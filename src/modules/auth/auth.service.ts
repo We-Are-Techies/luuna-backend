@@ -36,14 +36,15 @@ export type AuthResponse = {
   user: SafeUser;
   permissions: string[];
   menus: MenuNode[];
+  accessLifetimeSeconds: number;
 };
 
 @Injectable()
 export class AuthService {
   private readonly jwtSecret: string;
   private readonly jwtRefreshSecret: string;
-  private readonly accessExpiresIn: string;
-  private readonly refreshExpiresIn: string;
+  private readonly accessSeconds: number;
+  private readonly refreshSeconds: number;
   private readonly maxLoginAttempts: number;
   private readonly lockDurationMinutes: number;
   private readonly cookieSecure: boolean;
@@ -63,12 +64,12 @@ export class AuthService {
     this.jwtRefreshSecret = this.configService.get<string>(
       'auth.jwtRefreshSecret',
     )!;
-    this.accessExpiresIn = this.configService.get<string>(
-      'auth.jwtAccessExpiresIn',
-    )!;
-    this.refreshExpiresIn = this.configService.get<string>(
-      'auth.jwtRefreshExpiresIn',
-    )!;
+    this.accessSeconds = durationSeconds(
+      configService.getOrThrow<string>('auth.jwtAccessExpiresIn'),
+    );
+    this.refreshSeconds = durationSeconds(
+      configService.getOrThrow<string>('auth.jwtRefreshExpiresIn'),
+    );
     this.maxLoginAttempts = this.configService.get<number>(
       'auth.maxLoginAttempts',
     )!;
@@ -259,14 +260,18 @@ export class AuthService {
     };
 
     const accessToken = this.generateAccessToken(payload);
-    const refreshTokenPayload = { ...payload, type: 'refresh' };
+    const refreshTokenPayload = {
+      ...payload,
+      type: 'refresh',
+      rememberMe: dto.rememberMe ?? false,
+    };
     const refreshToken = this.generateRefreshToken(refreshTokenPayload);
 
     // Store refresh token in db
     await this.tokenService.generateToken(
       user.id,
       TokenType.REFRESH_TOKEN,
-      this.parseDurationToMinutes(this.refreshExpiresIn),
+      this.refreshSeconds / 60,
       ipAddress,
       userAgent,
     );
@@ -305,6 +310,7 @@ export class AuthService {
       },
       permissions,
       menus,
+      accessLifetimeSeconds: this.accessSeconds,
     };
   }
 
@@ -369,13 +375,17 @@ export class AuthService {
     };
 
     const accessToken = this.generateAccessToken(payload);
-    const refreshTokenPayload = { ...payload, type: 'refresh' };
+    const refreshTokenPayload = {
+      ...payload,
+      type: 'refresh',
+      rememberMe: true,
+    };
     const refreshToken = this.generateRefreshToken(refreshTokenPayload);
 
     await this.tokenService.generateToken(
       user.id,
       TokenType.REFRESH_TOKEN,
-      this.parseDurationToMinutes(this.refreshExpiresIn),
+      this.refreshSeconds / 60,
       ipAddress,
       userAgent,
     );
@@ -566,6 +576,7 @@ export class AuthService {
     const user = await this.authRepository.findUserByEmail(payload.email);
     if (
       !user ||
+      user.id !== payload.sub ||
       !user.isVerified ||
       (user.lockedUntil && user.lockedUntil > new Date())
     ) {
@@ -579,18 +590,27 @@ export class AuthService {
     };
 
     const accessToken = this.generateAccessToken(newPayload);
-    const refreshTokenPayload = { ...newPayload, type: 'refresh' };
+    const refreshTokenPayload = {
+      ...newPayload,
+      type: 'refresh',
+      rememberMe: payload.rememberMe ?? false,
+    };
     const refreshToken = this.generateRefreshToken(refreshTokenPayload);
 
     await this.tokenService.generateToken(
       user.id,
       TokenType.REFRESH_TOKEN,
-      this.parseDurationToMinutes(this.refreshExpiresIn),
+      this.refreshSeconds / 60,
       ipAddress,
       userAgent,
     );
 
-    this.setAuthCookies(res, accessToken, refreshToken, true);
+    this.setAuthCookies(
+      res,
+      accessToken,
+      refreshToken,
+      refreshTokenPayload.rememberMe,
+    );
 
     // Fetch RBAC data
     const roleId = user.role?.id ?? null;
@@ -608,6 +628,7 @@ export class AuthService {
       },
       permissions,
       menus,
+      accessLifetimeSeconds: this.accessSeconds,
     };
   }
 
@@ -626,14 +647,14 @@ export class AuthService {
   private generateAccessToken(payload: JwtPayload): string {
     return this.jwtService.sign(payload, {
       secret: this.jwtSecret,
-      expiresIn: this.accessExpiresIn as `${number}${'s' | 'm' | 'h' | 'd'}`,
+      expiresIn: this.accessSeconds,
     });
   }
 
   private generateRefreshToken(payload: any): string {
     return this.jwtService.sign(payload, {
       secret: this.jwtRefreshSecret,
-      expiresIn: this.refreshExpiresIn as `${number}${'s' | 'm' | 'h' | 'd'}`,
+      expiresIn: this.refreshSeconds,
     });
   }
 
@@ -653,13 +674,11 @@ export class AuthService {
 
     res.cookie('access_token', accessToken, {
       ...baseOptions,
-      maxAge: this.parseDurationToMs(this.accessExpiresIn),
+      maxAge: this.accessSeconds * 1000,
     });
     res.cookie('refresh_token', refreshToken, {
       ...baseOptions,
-      ...(persistRefresh
-        ? { maxAge: this.parseDurationToMs(this.refreshExpiresIn) }
-        : {}),
+      ...(persistRefresh ? { maxAge: this.refreshSeconds * 1000 } : {}),
     });
   }
 
@@ -675,26 +694,19 @@ export class AuthService {
     res.cookie('access_token', '', { ...baseOptions, maxAge: 0 });
     res.cookie('refresh_token', '', { ...baseOptions, maxAge: 0 });
   }
-
-  private parseDurationToMs(duration: string): number {
-    const unit = duration.slice(-1);
-    const value = parseInt(duration.slice(0, -1), 10);
-    switch (unit) {
-      case 's':
-        return value * 1000;
-      case 'm':
-        return value * 60 * 1000;
-      case 'h':
-        return value * 60 * 60 * 1000;
-      case 'd':
-        return value * 24 * 60 * 60 * 1000;
-      default:
-        return value * 1000;
-    }
-  }
-
-  private parseDurationToMinutes(duration: string): number {
-    const ms = this.parseDurationToMs(duration);
-    return Math.floor(ms / (60 * 1000));
-  }
+}
+function durationSeconds(value: string) {
+  const match = /^([1-9]\d*)([smhd])$/.exec(value);
+  if (!match)
+    throw new Error(
+      'JWT lifetime must be a positive integer followed by s, m, h or d',
+    );
+  const seconds =
+    Number(match[1]) * { s: 1, m: 60, h: 3600, d: 86400 }[match[2]]!;
+  if (
+    !Number.isSafeInteger(seconds) ||
+    seconds > 8640000000000 - Date.now() / 1000
+  )
+    throw new Error('Invalid JWT lifetime');
+  return seconds;
 }

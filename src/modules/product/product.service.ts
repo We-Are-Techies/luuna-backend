@@ -1,3 +1,5 @@
+import { ProductSortBy, SortOrder } from './dto/product-query.dto';
+import { balances } from '../stock';
 import {
   BadRequestException,
   ConflictException,
@@ -135,6 +137,7 @@ export class ProductService {
       orderBy: [{ createdAt: sortOrder }, { id: sortOrder }],
       take: 6,
       select: {
+        inventories: true,
         id: true,
         name: true,
         shortDescription: true,
@@ -163,6 +166,7 @@ export class ProductService {
           image?.displayUrl || image?.imageUrl || image?.originalUrl;
         return {
           ...product,
+          ...balances(product.inventories),
           basePrice: basePrice.toNumber(),
           finalPrice: finalPrice.toNumber(),
           imageUrl: imageUrl?.startsWith('data:image/')
@@ -279,6 +283,11 @@ export class ProductService {
   /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument */
   private resolveProductMedia<T>(product: T): T {
     const p = product as any;
+    if (p.inventories) {
+      Object.assign(p, balances(p.inventories));
+      for (const row of p.inventories)
+        row.availableStock = row.totalStock - row.reservedStock;
+    }
     if (p.images) {
       p.images = p.images.map((img: any) => ({
         ...img,
@@ -375,11 +384,14 @@ export class ProductService {
       this.prisma.product.count({ where }),
       this.prisma.product.findMany({
         where,
-        skip,
-        take: limitNum,
-        orderBy: storefront
-          ? [{ [sortBy]: sortOrder }, { id: sortOrder }]
-          : { [sortBy]: sortOrder },
+        skip: sortBy === ProductSortBy.STOCK ? 0 : skip,
+        take: sortBy === ProductSortBy.STOCK ? undefined : limitNum,
+        orderBy:
+          sortBy === ProductSortBy.STOCK
+            ? { id: 'asc' }
+            : storefront
+              ? [{ [sortBy]: sortOrder }, { id: sortOrder }]
+              : { [sortBy]: sortOrder },
         include: {
           brand: true,
           status: true,
@@ -403,7 +415,17 @@ export class ProductService {
     const resolvedData = data.map((p) => this.resolveProductMedia(p));
 
     return this.serializeBigInt({
-      data: resolvedData,
+      data:
+        sortBy === ProductSortBy.STOCK
+          ? resolvedData
+              .sort(
+                (a, b) =>
+                  (balances(a.inventories).stock -
+                    balances(b.inventories).stock) *
+                  (sortOrder === SortOrder.ASC ? 1 : -1),
+              )
+              .slice(skip, skip + limitNum)
+          : resolvedData,
       meta: {
         total,
         page: pageNum,
@@ -502,8 +524,6 @@ export class ProductService {
       videos,
       keywords,
       stock = 0,
-      reservedStock = 0,
-      availableStock,
       basePrice,
       discountPrice,
       taxPercentage = 0,
@@ -528,12 +548,6 @@ export class ProductService {
     ) {
       throw new BadRequestException(
         'Discount price must be less than or equal to base price',
-      );
-    }
-
-    if (reservedStock > stock) {
-      throw new BadRequestException(
-        'Reserved stock must not exceed total stock',
       );
     }
 
@@ -615,9 +629,6 @@ export class ProductService {
         );
       }
     }
-
-    const calculatedAvailableStock =
-      availableStock !== undefined ? availableStock : stock - reservedStock;
 
     // Sanitise numeric fields — valueAsNumber on empty inputs sends NaN
     const safeDiscountPrice =
@@ -719,9 +730,6 @@ export class ProductService {
             safeDiscountPrice !== undefined
               ? new Prisma.Decimal(safeDiscountPrice)
               : new Prisma.Decimal(basePrice),
-          stock,
-          reservedStock,
-          availableStock: calculatedAvailableStock,
           rating: safeRating,
           ...(categoryIds && categoryIds.length > 0
             ? {
@@ -751,18 +759,9 @@ export class ProductService {
                 },
               }
             : {}),
-          ...(stock > 0
-            ? {
-                inventories: {
-                  create: {
-                    totalStock: stock,
-                    reservedStock,
-                    availableStock: calculatedAvailableStock,
-                    warehouse: DEFAULT_WAREHOUSE,
-                  },
-                },
-              }
-            : {}),
+          inventories: {
+            create: { totalStock: stock, warehouse: DEFAULT_WAREHOUSE },
+          },
         } as any,
         include: {
           brand: true,
@@ -786,6 +785,12 @@ export class ProductService {
    */
 
   async update(id: string, updateProductDto: UpdateProductDto) {
+    if (
+      ['stock', 'reservedStock', 'availableStock'].some(
+        (k) => k in updateProductDto,
+      )
+    )
+      throw new BadRequestException('Use Adjust Stock');
     const existing = await this.prisma.product.findUnique({
       where: { id },
       include: {
@@ -812,9 +817,6 @@ export class ProductService {
       discountPrice,
       taxPercentage,
       rating,
-      stock,
-      reservedStock,
-      availableStock,
       ...productData
     } = updateProductDto;
 
@@ -843,15 +845,6 @@ export class ProductService {
     ) {
       throw new BadRequestException(
         'Discount price must be less than or equal to base price',
-      );
-    }
-
-    const finalStock = stock !== undefined ? stock : existing.stock;
-    const finalReservedStock =
-      reservedStock !== undefined ? reservedStock : existing.reservedStock;
-    if (finalReservedStock > finalStock) {
-      throw new BadRequestException(
-        'Reserved stock must not exceed total stock',
       );
     }
 
@@ -931,13 +924,6 @@ export class ProductService {
         );
       }
     }
-
-    const finalAvailableStock =
-      availableStock !== undefined
-        ? availableStock
-        : stock !== undefined || reservedStock !== undefined
-          ? finalStock - finalReservedStock
-          : existing.availableStock;
 
     // Sync images: upload base64 to S3 BEFORE database transaction
     const imageUpdates: Array<{
@@ -1098,13 +1084,6 @@ export class ProductService {
                 ? new Prisma.Decimal(discountPrice)
                 : new Prisma.Decimal(finalBasePrice)
               : undefined,
-          stock:
-            stock !== undefined && !Number.isNaN(stock) ? stock : undefined,
-          reservedStock:
-            reservedStock !== undefined && !Number.isNaN(reservedStock)
-              ? reservedStock
-              : undefined,
-          availableStock: finalAvailableStock,
           rating:
             rating !== undefined && !Number.isNaN(rating) ? rating : undefined,
         },
@@ -1456,67 +1435,54 @@ export class ProductService {
   // INVENTORY UPDATE
   // ==========================================
 
-  async updateInventory(productId: string, dto: UpdateInventoryDto) {
-    await this.findOne(productId);
-
-    const { totalStock, reservedStock = 0, availableStock } = dto;
-    const calcAvailableStock =
-      availableStock !== undefined
-        ? availableStock
-        : totalStock - reservedStock;
-
+  async updateInventory(
+    productId: string,
+    dto: UpdateInventoryDto,
+    createdBy?: string,
+  ) {
+    if (!createdBy) throw new BadRequestException('Authentication required');
+    const { requestId: id, inventoryId, quantity, type, reason } = dto;
     return this.prisma.$transaction(async (tx) => {
-      // Find existing inventory record or create new
-      const existingInventory = await tx.inventory.findFirst({
-        where: { productId },
+      await tx.$queryRaw`SELECT id FROM inventories WHERE id=${inventoryId} FOR UPDATE`;
+      const row = await tx.inventory.findFirstOrThrow({
+        where: { id: inventoryId, productId, product: { deletedAt: null } },
       });
-
-      const inventory = existingInventory
-        ? await tx.inventory.update({
-            where: { id: existingInventory.id },
-            data: {
-              totalStock,
-              reservedStock,
-              availableStock: calcAvailableStock,
-            },
-          })
-        : await tx.inventory.create({
-            data: {
-              productId,
-              totalStock,
-              reservedStock,
-              availableStock: calcAvailableStock,
-              warehouse: DEFAULT_WAREHOUSE,
-            },
-          });
-
-      // Sync overall product stock
-      const allInventories = await tx.inventory.findMany({
-        where: { productId },
+      const prior = await tx.purchaseHistory.findUnique({ where: { id } });
+      if (prior) {
+        if (
+          prior.inventoryId !== inventoryId ||
+          prior.createdBy !== createdBy ||
+          prior.quantity !== quantity ||
+          prior.type !== type ||
+          prior.reason !== (reason ?? null)
+        )
+          throw new BadRequestException('Request ID already used');
+        return prior;
+      }
+      const previousStock = row.totalStock;
+      const newStock =
+        previousStock + (type === 'PURCHASE' ? quantity : -quantity);
+      if (newStock < row.reservedStock || newStock > 2147483647)
+        throw new BadRequestException(
+          'Invalid stock balance or units reserved',
+        );
+      await tx.inventory.update({
+        where: { id: inventoryId },
+        data: { totalStock: newStock },
       });
-      const aggregatedTotal = allInventories.reduce(
-        (acc, curr) => acc + curr.totalStock,
-        0,
-      );
-      const aggregatedReserved = allInventories.reduce(
-        (acc, curr) => acc + curr.reservedStock,
-        0,
-      );
-      const aggregatedAvailable = allInventories.reduce(
-        (acc, curr) => acc + curr.availableStock,
-        0,
-      );
-
-      await tx.product.update({
-        where: { id: productId },
+      return tx.purchaseHistory.create({
         data: {
-          stock: aggregatedTotal,
-          reservedStock: aggregatedReserved,
-          availableStock: aggregatedAvailable,
+          id,
+          inventoryId,
+          productId,
+          quantity,
+          type,
+          reason,
+          createdBy,
+          previousStock,
+          newStock,
         },
       });
-
-      return inventory;
     });
   }
 
@@ -1576,11 +1542,12 @@ export class ProductService {
         brandId: dto.brandId ?? null,
       },
       include: {
+        inventories: true,
         brand: true,
       },
     });
     this.searchService?.scheduleProductSync(productId);
-    return updated;
+    return this.resolveProductMedia(updated);
   }
 
   async findByCategorySlug(slug: string, query: CategoryProductQueryDto) {
@@ -1610,7 +1577,16 @@ export class ProductService {
     return {
       category: { ...category, image: this.resolveUrl(category.image) },
       products: data.map(
-        ({ id, name, adultcontent, basePrice, finalPrice, images }) => ({
+        ({
+          id,
+          name,
+          adultcontent,
+          basePrice,
+          finalPrice,
+          images,
+          inventories,
+        }) => ({
+          ...balances(inventories),
           id,
           name,
           adultcontent,
@@ -1776,40 +1752,33 @@ export class ProductService {
   }
 
   async getMonthlyStockReport() {
-    const oneMonthAgo = new Date();
-    oneMonthAgo.setDate(oneMonthAgo.getDate() - 30);
-
+    const end = new Date(),
+      start = new Date(end.getTime() - 30 * 86400000);
     const products = await this.prisma.product.findMany({
       where: { deletedAt: null },
       include: {
-        orderItems: {
-          where: {
-            order: {
-              orderedAt: { gte: oneMonthAgo },
-            },
-          },
-        },
+        inventories: true,
+        purchases: { where: { createdAt: { gte: start, lt: end } } },
       },
     });
-
-    return products.map((product) => {
-      const soldQuantity = product.orderItems.reduce(
-        (sum, item) => sum + Number(item.quantity),
-        0,
-      );
-      const balanceStock = product.stock;
-      const initialStock = balanceStock + soldQuantity;
-
-      return {
-        id: product.id,
-        name: product.name,
-        sku: product.sku,
-        adultcontent: product.adultcontent,
-        barcode: product.barcode || 'N/A',
-        initialStock,
-        soldQuantity,
-        balanceStock,
-      };
-    });
+    return products.map(
+      ({ id, name, sku, barcode, inventories, purchases }) => ({
+        id,
+        name,
+        sku,
+        barcode,
+        start,
+        end,
+        balanceStock: balances(inventories).stock,
+        purchases: purchases.reduce(
+          (s, p) => s + (p.type === 'PURCHASE' ? p.quantity : 0),
+          0,
+        ),
+        returns: purchases.reduce(
+          (s, p) => s + (p.type === 'PURCHASE_RETURN' ? p.quantity : 0),
+          0,
+        ),
+      }),
+    );
   }
 }
