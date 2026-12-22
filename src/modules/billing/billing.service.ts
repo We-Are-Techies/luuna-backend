@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -65,33 +66,101 @@ export class BillingService {
       validBilledById = userExists ? userExists.id : null;
     }
 
-    return this.prisma.bill.create({
-      data: {
-        billNumber,
-        billedBy: validBilledById,
-        customerName: customerName ?? null,
-        customerMobile: customerMobile ?? null,
-        customerEmail: customerEmail ?? null,
-        customerAddress: customerAddress ?? null,
-        subtotal: new Prisma.Decimal(subtotal),
-        discount: new Prisma.Decimal(billDiscount),
-        discountRate: new Prisma.Decimal(billDiscountRate),
-        tax: new Prisma.Decimal(billTax),
-        taxRate: new Prisma.Decimal(billTaxRate),
-        totalAmount: new Prisma.Decimal(totalAmount),
-        paymentMethod,
-        status,
-        notes: notes ?? null,
-        billItems: {
-          create: billItemsData,
+    return this.prisma.$transaction(async (tx) => {
+      if (status !== 'CANCELLED') {
+        const qtyByProduct = new Map<string, number>();
+        for (const item of items) {
+          if (!item.productId) continue;
+          qtyByProduct.set(
+            item.productId,
+            (qtyByProduct.get(item.productId) ?? 0) + item.quantity,
+          );
+        }
+
+        for (const [productId, requestedQty] of qtyByProduct.entries()) {
+          const product = await tx.product.findUnique({
+            where: { id: productId },
+            select: {
+              id: true,
+              name: true,
+              inventories: {
+                select: {
+                  id: true,
+                  totalStock: true,
+                  reservedStock: true,
+                },
+              },
+            },
+          });
+
+          if (!product) {
+            throw new NotFoundException(
+              `Product with ID "${productId}" not found`,
+            );
+          }
+
+          const totalAvailable = product.inventories.reduce(
+            (sum, inv) => sum + Math.max(0, inv.totalStock - inv.reservedStock),
+            0,
+          );
+
+          if (totalAvailable < requestedQty) {
+            throw new BadRequestException(
+              `Insufficient stock for "${product.name}". Available: ${totalAvailable}, requested: ${requestedQty}`,
+            );
+          }
+
+          const sortedInventories = [...product.inventories].sort(
+            (a, b) =>
+              b.totalStock - b.reservedStock - (a.totalStock - a.reservedStock),
+          );
+
+          let remainingToDeduct = requestedQty;
+          for (const inv of sortedInventories) {
+            if (remainingToDeduct <= 0) break;
+            const invAvail = Math.max(0, inv.totalStock - inv.reservedStock);
+            const deduct = Math.min(invAvail, remainingToDeduct);
+            if (deduct > 0) {
+              await tx.inventory.update({
+                where: { id: inv.id },
+                data: {
+                  totalStock: Math.max(0, inv.totalStock - deduct),
+                },
+              });
+              remainingToDeduct -= deduct;
+            }
+          }
+        }
+      }
+
+      return tx.bill.create({
+        data: {
+          billNumber,
+          billedBy: validBilledById,
+          customerName: customerName ?? null,
+          customerMobile: customerMobile ?? null,
+          customerEmail: customerEmail ?? null,
+          customerAddress: customerAddress ?? null,
+          subtotal: new Prisma.Decimal(subtotal),
+          discount: new Prisma.Decimal(billDiscount),
+          discountRate: new Prisma.Decimal(billDiscountRate),
+          tax: new Prisma.Decimal(billTax),
+          taxRate: new Prisma.Decimal(billTaxRate),
+          totalAmount: new Prisma.Decimal(totalAmount),
+          paymentMethod,
+          status,
+          notes: notes ?? null,
+          billItems: {
+            create: billItemsData,
+          },
         },
-      },
-      include: {
-        billItems: true,
-        billedByUser: {
-          select: { id: true, name: true, email: true },
+        include: {
+          billItems: true,
+          billedByUser: {
+            select: { id: true, name: true, email: true },
+          },
         },
-      },
+      });
     });
   }
 
