@@ -18,6 +18,7 @@ export interface InvoiceLineItem {
 export interface InvoiceData {
   invoiceId: string;
   billNumber?: string;
+  logoUrl?: string;
   name?: string;
   mobileNumber?: string;
   whatsappNumber?: string;
