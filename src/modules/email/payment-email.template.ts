@@ -36,6 +36,7 @@ interface PaymentMessage {
   actions: { label: string; url?: string | undefined }[];
   items?: { name: string; quantity: number; amount: string }[];
   note?: string;
+  logoUrl?: string | undefined;
 }
 
 const colors = {
@@ -110,18 +111,22 @@ function renderEmail(message: PaymentMessage): PaymentEmailContent {
 
   const html = `<!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${s(subject)}</title></head>
-<body style="margin:0;padding:0;background-color:#f4eff9;color:#1f142d;font-family:Arial,Helvetica,sans-serif;">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${s(subject)}</title><link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet"></head>
+<body style="margin:0;padding:0;background-color:#f4eff9;color:#1f142d;font-family:'Poppins',Arial,Helvetica,sans-serif;">
   <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">${s(intro)}</div>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#f4eff9">
     <tr><td align="center" style="padding:24px 12px;">
       <!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="max-width:600px;border:1px solid #e7dbf0;border-radius:16px;">
-        <tr><td bgcolor="#140824" style="padding:19px 26px;color:#ffffff;font-size:24px;font-weight:800;letter-spacing:2px;border-radius:15px 15px 0 0;">LUUNA</td></tr>
+        <tr><td bgcolor="#140824" style="padding:18px 26px;color:#b98ce3;font-family:'Black Han Sans','Arial Black',Arial,sans-serif;font-size:26px;font-weight:800;letter-spacing:3px;border-radius:15px 15px 0 0;">${
+          safeLink(message.logoUrl)
+            ? `<img src="${s(safeLink(message.logoUrl)!)}" alt="LúUNA" width="120" style="display:block;height:auto;max-width:130px;border:0;color:#b98ce3;font-family:'Black Han Sans','Arial Black',Arial,sans-serif;font-size:24px;font-weight:800;letter-spacing:3px;" />`
+            : 'LúUNA'
+        }</td></tr>
         <tr><td bgcolor="#f0e5ff" style="padding:24px 26px;">
           <p style="margin:0;"><span style="display:inline-block;padding:6px 10px;border-radius:999px;background-color:${badge.background};color:${badge.text};font-size:12px;font-weight:700;">${s(status)}</span></p>
-          <h1 style="margin:12px 0 8px;font-size:28px;line-height:1.15;color:#241435;">${s(title)}</h1>
-          <p style="margin:0;font-size:15px;line-height:1.55;color:#473554;">${s(intro)}</p>
+          <h1 style="margin:12px 0 8px;font-family:'Poppins',Arial,Helvetica,sans-serif;font-size:28px;font-weight:700;line-height:1.15;color:#140824;">${s(title)}</h1>
+          <p style="margin:0;font-family:'Poppins',Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#473554;">${s(intro)}</p>
         </td></tr>
         <tr><td style="padding:22px 26px 26px;font-size:14px;line-height:1.45;">
           <table width="100%" cellpadding="0" cellspacing="0" aria-label="Payment details">${detailRows}</table>
@@ -140,7 +145,7 @@ function renderEmail(message: PaymentMessage): PaymentEmailContent {
           ${buttons}
           ${note ? `<p style="margin:18px 0 0;color:#564967;font-size:13px;line-height:1.55;">${s(note)}</p>` : ''}
         </td></tr>
-        <tr><td bgcolor="#faf6fc" style="padding:16px 26px;color:#5b4b66;font-size:12px;border-radius:0 0 15px 15px;">Luuna · Payment and order updates</td></tr>
+        <tr><td bgcolor="#faf6fc" style="padding:16px 26px;color:#5b4b66;font-size:12px;border-radius:0 0 15px 15px;">LúUNA · Payment and order updates</td></tr>
       </table>
       <!--[if mso]></td></tr></table><![endif]-->
     </td></tr>
@@ -157,7 +162,7 @@ function renderEmail(message: PaymentMessage): PaymentEmailContent {
     ) ?? []),
     ...actions.map(({ label, link }) => `${label} — ${link}`),
     ...(note ? [note] : []),
-    'Luuna',
+    'LúUNA',
   ].join('\n\n');
 
   return { subject, html, text };
@@ -168,18 +173,20 @@ export function renderBillingInvoice(details: {
   name: string | null;
   total: string;
   invoiceUrl: string;
+  logoUrl?: string | undefined;
 }) {
   return renderEmail({
-    subject: `Your Luuna invoice · ${details.reference}`,
-    title: 'Your Luuna invoice',
+    subject: `Your LúUNA invoice · ${details.reference}`,
+    title: 'Your LúUNA invoice',
     status: 'Invoice ready',
     tone: 'success',
-    intro: `Hi ${details.name?.trim() || 'there'}, thank you for shopping with Luuna!`,
+    intro: `Hi ${details.name?.trim() || 'there'}, thank you for shopping with LúUNA!`,
     details: [
       ['Invoice reference', details.reference],
       ['Total', amountLabel(details.total, 'INR')],
     ],
     actions: [{ label: 'Download invoice', url: details.invoiceUrl }],
+    logoUrl: details.logoUrl,
   });
 }
 
@@ -191,7 +198,7 @@ export function renderOrderConfirmation(details: OrderConfirmationDetails) {
         status: 'Order cancelled',
         tone: 'warning' as const,
         intro:
-          'We received your payment after the order was cancelled. Contact Luuna support with your payment reference for help.',
+          'We received your payment after the order was cancelled. Contact LúUNA support with your payment reference for help.',
       }
     : {
         subject: `Order confirmed · ${details.orderNumber}`,
@@ -199,7 +206,7 @@ export function renderOrderConfirmation(details: OrderConfirmationDetails) {
         status: 'Payment received',
         tone: 'success' as const,
         intro:
-          'Thanks for shopping with Luuna. We’ve received your payment and are preparing your order.',
+          'Thanks for shopping with LúUNA. We’ve received your payment and are preparing your order.',
       };
   return renderEmail({
     ...heading,
@@ -238,7 +245,7 @@ export function renderPaymentFailure(details: OrderDetails) {
       ['Payment reference', details.paymentReference],
     ],
     actions: [{ label: 'View order status', url: details.orderUrl }],
-    note: 'If your bank shows a debit, contact Luuna support and include your payment reference.',
+    note: 'If your bank shows a debit, contact LúUNA support and include your payment reference.',
   });
 }
 
@@ -262,7 +269,7 @@ const refundCopy = {
     status: 'Refund unsuccessful',
     tone: 'warning',
     intro:
-      'We couldn’t complete your refund. Contact Luuna support with your order number so we can look into it.',
+      'We couldn’t complete your refund. Contact LúUNA support with your order number so we can look into it.',
   },
 } as const;
 
