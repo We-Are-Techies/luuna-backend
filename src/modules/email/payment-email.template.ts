@@ -50,7 +50,7 @@ function escapeHtml(value: string) {
     /[&<>"']/g,
     (character) =>
       ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
-      character
+        character
       ]!,
   );
 }
@@ -118,10 +118,11 @@ function renderEmail(message: PaymentMessage): PaymentEmailContent {
     <tr><td align="center" style="padding:24px 12px;">
       <!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="max-width:600px;border:1px solid #e7dbf0;border-radius:16px;">
-        <tr><td bgcolor="#140824" style="padding:18px 26px;color:#b98ce3;font-family:'Black Han Sans','Arial Black',Arial,sans-serif;font-size:26px;font-weight:800;letter-spacing:3px;border-radius:15px 15px 0 0;">${safeLink(message.logoUrl)
-      ? `<img src="${s(safeLink(message.logoUrl)!)}" alt="LúUNA" width="120" style="display:block;height:auto;max-width:130px;border:0;color:#b98ce3;font-family:'Black Han Sans','Arial Black',Arial,sans-serif;font-size:24px;font-weight:800;letter-spacing:3px;" />`
-      : 'LúUNA'
-    }</td></tr>
+        <tr><td bgcolor="#140824" style="padding:18px 26px;color:#b98ce3;font-family:'Black Han Sans','Arial Black',Arial,sans-serif;font-size:26px;font-weight:800;letter-spacing:3px;border-radius:15px 15px 0 0;">${
+          safeLink(message.logoUrl)
+            ? `<img src="${s(safeLink(message.logoUrl)!)}" alt="LúUNA" width="120" style="display:block;height:auto;max-width:130px;border:0;color:#b98ce3;font-family:'Black Han Sans','Arial Black',Arial,sans-serif;font-size:24px;font-weight:800;letter-spacing:3px;" />`
+            : 'LúUNA'
+        }</td></tr>
         <tr><td bgcolor="#f0e5ff" style="padding:24px 26px;">
           <p style="margin:0;"><span style="display:inline-block;padding:6px 10px;border-radius:999px;background-color:${badge.background};color:${badge.text};font-size:12px;font-weight:700;">${s(status)}</span></p>
           <h1 style="margin:12px 0 8px;font-family:'Poppins',Arial,Helvetica,sans-serif;font-size:28px;font-weight:700;line-height:1.15;color:#140824;">${s(title)}</h1>
@@ -129,8 +130,9 @@ function renderEmail(message: PaymentMessage): PaymentEmailContent {
         </td></tr>
         <tr><td style="padding:22px 26px 26px;font-size:14px;line-height:1.45;">
           <table width="100%" cellpadding="0" cellspacing="0" aria-label="Payment details">${detailRows}</table>
-          ${itemRows
-      ? `<h2 style="margin:22px 0 8px;font-size:16px;">Items in your order</h2>
+          ${
+            itemRows
+              ? `<h2 style="margin:22px 0 8px;font-size:16px;">Items in your order</h2>
             <table width="100%" cellpadding="0" cellspacing="0" aria-label="Items in your order" style="font-size:14px;">
               <thead><tr bgcolor="#f7f1fa">
                 <th scope="col" align="left" style="padding:8px 6px;">Item</th>
@@ -138,8 +140,8 @@ function renderEmail(message: PaymentMessage): PaymentEmailContent {
                 <th scope="col" align="right" style="padding:8px 6px;">Total</th>
               </tr></thead><tbody>${itemRows}</tbody>
             </table>`
-      : ''
-    }
+              : ''
+          }
           ${buttons}
           ${note ? `<p style="margin:18px 0 0;color:#564967;font-size:13px;line-height:1.55;">${s(note)}</p>` : ''}
         </td></tr>
@@ -191,21 +193,21 @@ export function renderBillingInvoice(details: {
 export function renderOrderConfirmation(details: OrderConfirmationDetails) {
   const heading = details.cancelled
     ? {
-      subject: `Payment received for cancelled order · ${details.orderNumber}`,
-      title: 'Payment received for a cancelled order',
-      status: 'Order cancelled',
-      tone: 'warning' as const,
-      intro:
-        'We received your payment after the order was cancelled. Contact LúUNA support with your payment reference for help.',
-    }
+        subject: `Payment received for cancelled order · ${details.orderNumber}`,
+        title: 'Payment received for a cancelled order',
+        status: 'Order cancelled',
+        tone: 'warning' as const,
+        intro:
+          'We received your payment after the order was cancelled. Contact LúUNA support with your payment reference for help.',
+      }
     : {
-      subject: `Order confirmed · ${details.orderNumber}`,
-      title: 'Your order is confirmed',
-      status: 'Payment received',
-      tone: 'success' as const,
-      intro:
-        'Thanks for shopping with LúUNA. We’ve received your payment and are preparing your order.',
-    };
+        subject: `Order confirmed · ${details.orderNumber}`,
+        title: 'Your order is confirmed',
+        status: 'Payment received',
+        tone: 'success' as const,
+        intro:
+          'Thanks for shopping with LúUNA. We’ve received your payment and are preparing your order.',
+      };
   return renderEmail({
     ...heading,
     details: [
@@ -224,8 +226,8 @@ export function renderOrderConfirmation(details: OrderConfirmationDetails) {
     ],
     ...(safeLink(details.invoiceUrl)
       ? {
-        note: 'The invoice link is available for 10 minutes after it’s generated.',
-      }
+          note: 'The invoice link is available for 10 minutes after it’s generated.',
+        }
       : {}),
   });
 }

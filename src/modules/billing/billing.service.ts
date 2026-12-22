@@ -83,8 +83,13 @@ export class BillingService {
             select: {
               id: true,
               name: true,
-              stock: true,
-              availableStock: true,
+              inventories: {
+                select: {
+                  id: true,
+                  totalStock: true,
+                  reservedStock: true,
+                },
+              },
             },
           });
 
@@ -94,38 +99,34 @@ export class BillingService {
             );
           }
 
-          if (product.availableStock < requestedQty) {
+          const totalAvailable = product.inventories.reduce(
+            (sum, inv) => sum + Math.max(0, inv.totalStock - inv.reservedStock),
+            0,
+          );
+
+          if (totalAvailable < requestedQty) {
             throw new BadRequestException(
-              `Insufficient stock for "${product.name}". Available: ${product.availableStock}, requested: ${requestedQty}`,
+              `Insufficient stock for "${product.name}". Available: ${totalAvailable}, requested: ${requestedQty}`,
             );
           }
 
-          await tx.product.update({
-            where: { id: productId },
-            data: {
-              stock: Math.max(0, product.stock - requestedQty),
-              availableStock: Math.max(
-                0,
-                product.availableStock - requestedQty,
-              ),
-            },
-          });
-
-          const inventories = await tx.inventory.findMany({
-            where: { productId },
-            orderBy: { availableStock: 'desc' },
-          });
+          const sortedInventories = [...product.inventories].sort(
+            (a, b) =>
+              b.totalStock -
+              b.reservedStock -
+              (a.totalStock - a.reservedStock),
+          );
 
           let remainingToDeduct = requestedQty;
-          for (const inv of inventories) {
+          for (const inv of sortedInventories) {
             if (remainingToDeduct <= 0) break;
-            const deduct = Math.min(inv.availableStock, remainingToDeduct);
+            const invAvail = Math.max(0, inv.totalStock - inv.reservedStock);
+            const deduct = Math.min(invAvail, remainingToDeduct);
             if (deduct > 0) {
               await tx.inventory.update({
                 where: { id: inv.id },
                 data: {
                   totalStock: Math.max(0, inv.totalStock - deduct),
-                  availableStock: Math.max(0, inv.availableStock - deduct),
                 },
               });
               remainingToDeduct -= deduct;

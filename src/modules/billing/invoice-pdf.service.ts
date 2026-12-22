@@ -36,7 +36,11 @@ export interface InvoiceData {
 function cleanText(value?: string | null): string {
   if (!value) return '';
   const trimmed = String(value).trim();
-  if (!trimmed || trimmed.toLowerCase() === 'null' || trimmed.toLowerCase() === 'undefined') {
+  if (
+    !trimmed ||
+    trimmed.toLowerCase() === 'null' ||
+    trimmed.toLowerCase() === 'undefined'
+  ) {
     return '';
   }
   return trimmed;
@@ -116,12 +120,10 @@ export class InvoicePdfService {
         .fontSize(9)
         .text('Invoice ID:', labelRightX, 50, { width: 65 })
         .font('Helvetica')
-        .text(
-          data.invoiceId.slice(0, 8).toUpperCase(),
-          valueRightX,
-          50,
-          { width: valueRightWidth, align: 'right' },
-        );
+        .text(data.invoiceId.slice(0, 8).toUpperCase(), valueRightX, 50, {
+          width: valueRightWidth,
+          align: 'right',
+        });
 
       const billNo = cleanText(data.billNumber);
       if (billNo) {
@@ -179,7 +181,11 @@ export class InvoicePdfService {
         doc
           .fillColor('#555555')
           .fontSize(9)
-          .text(`${mobile ? 'Mobile' : 'WhatsApp'}: ${contactNumber}`, 50, yPos);
+          .text(
+            `${mobile ? 'Mobile' : 'WhatsApp'}: ${contactNumber}`,
+            50,
+            yPos,
+          );
         yPos += 13;
       }
       const address = cleanText(data.address);
