@@ -46,11 +46,15 @@ export class AwsS3Service implements IStorageService {
     );
     const baseUrl = this.configService.get<string>('aws.s3BaseUrl');
 
-    if (!region || !bucket || !accessKeyId || !secretAccessKey || !baseUrl) {
+    if (!region || !bucket || !baseUrl) {
       throw new Error(
         'Missing required AWS S3 environment variables: ' +
-          'AWS_REGION, AWS_S3_BUCKET, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_S3_BASE_URL',
+          'AWS_REGION, AWS_S3_BUCKET, AWS_S3_BASE_URL',
       );
+    }
+
+    if (Boolean(accessKeyId) !== Boolean(secretAccessKey)) {
+      throw new Error('AWS S3 access key and secret must be configured together');
     }
 
     this.bucket = bucket;
@@ -58,10 +62,10 @@ export class AwsS3Service implements IStorageService {
 
     this.client = new S3Client({
       region,
-      credentials: {
-        accessKeyId,
-        secretAccessKey,
-      },
+      credentials:
+        accessKeyId && secretAccessKey
+          ? { accessKeyId, secretAccessKey }
+          : undefined,
     });
 
     this.logger.log(
