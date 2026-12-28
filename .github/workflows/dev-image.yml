@@ -7,7 +7,7 @@ on:
 
 concurrency:
   group: publish-dev-image
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -47,3 +47,31 @@ jobs:
           file: infra/docker/Dockerfile
           push: true
           tags: ghcr.io/we-are-techies/luuna-backend:dev
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Deploy dev image to luuna-dev over SSH
+        shell: bash
+        env:
+          DEV_EC2_HOST: ${{ secrets.DEV_EC2_HOST }}
+          DEV_EC2_USERNAME: ${{ secrets.DEV_EC2_USERNAME }}
+          DEV_EC2_HOST_KEY: ${{ secrets.DEV_EC2_HOST_KEY }}
+          DEV_EC2_SSH_KEY: ${{ secrets.DEV_EC2_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          : "${DEV_EC2_HOST:?Missing DEV_EC2_HOST}"
+          : "${DEV_EC2_USERNAME:?Missing DEV_EC2_USERNAME}"
+          : "${DEV_EC2_HOST_KEY:?Missing DEV_EC2_HOST_KEY}"
+          : "${DEV_EC2_SSH_KEY:?Missing DEV_EC2_SSH_KEY}"
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -f -- "$ssh_dir/key" "$ssh_dir/known_hosts"; rmdir -- "$ssh_dir"' EXIT
+          printf '%s\n' "$DEV_EC2_SSH_KEY" > "$ssh_dir/key"
+          printf '%s %s\n' "$DEV_EC2_HOST" "$DEV_EC2_HOST_KEY" > "$ssh_dir/known_hosts"
+          ssh -i "$ssh_dir/key" -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519 \
+            -o UserKnownHostsFile="$ssh_dir/known_hosts" -o ConnectTimeout=20 \
+            "$DEV_EC2_USERNAME@$DEV_EC2_HOST" 'deploy luuna backend'
