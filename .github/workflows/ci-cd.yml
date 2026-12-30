@@ -79,7 +79,7 @@ jobs:
 
             # --project-directory tells Docker Compose that .env in the compose
             # file resolves to $PROJECT_DIR/.env (not relative to the compose file).
-            DC="sudo docker compose -f $COMPOSE_FILE --project-directory $PROJECT_DIR --env-file $ENV_FILE"
+            DC="sudo docker compose -f $COMPOSE_FILE -f /etc/luuna-prod/backend.compose.yml --project-directory $PROJECT_DIR --env-file $ENV_FILE"
 
             if [ ! -f "$ENV_FILE" ]; then
               echo "ERROR: $ENV_FILE not found. Create it on the server first."
